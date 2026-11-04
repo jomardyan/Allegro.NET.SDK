@@ -1155,3 +1155,8 @@ For questions, issues, or feature requests:
 ## Contributor verification
 
 See [repository verification](docs/repository-verification.md) for reproducible local commands, CI, security scanning, packaging, and validation limits.
+
+## Copyright
+
+Copyright (c) 2026 Hayk Jomardyan - Lolisoft.
+See COPYRIGHT.md for attribution and existing license notices.
