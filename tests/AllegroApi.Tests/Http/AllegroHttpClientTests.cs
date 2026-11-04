@@ -11,6 +11,45 @@ namespace AllegroApi.Tests.Http;
 
 public class AllegroHttpClientTests : IDisposable
 {
+    private sealed class TrackedContent : StringContent
+    {
+        public bool WasDisposed { get; private set; }
+        public TrackedContent() : base("{\"id\":\"123\"}") { }
+        protected override void Dispose(bool disposing)
+        {
+            WasDisposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task DeserializedResponses_ReleaseContentOnSuccessAndFailure(HttpStatusCode status)
+    {
+        var content = new TrackedContent();
+        _mockHttpMessageHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(status) { Content = content });
+        try
+        {
+            await _client.GetAsync<TestResponse>("/test");
+        }
+        catch (AllegroApiException) when (status == HttpStatusCode.BadRequest) { }
+        content.WasDisposed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RawSuccessResponse_RetainsCallerOwnership()
+    {
+        var content = new TrackedContent();
+        _mockHttpMessageHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        using var response = await _client.GetRawAsync("/test");
+        content.WasDisposed.Should().BeFalse();
+    }
+
     private readonly Mock<HttpMessageHandler> _mockHttpMessageHandler;
     private readonly AllegroHttpClient _client;
 

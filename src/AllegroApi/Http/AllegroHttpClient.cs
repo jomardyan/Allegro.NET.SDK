@@ -76,7 +76,7 @@ public class AllegroHttpClient : IDisposable
         return await ExecuteWithRetryAsync(async () =>
         {
             LogRequest("GET", url);
-            var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            using var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
             return await HandleResponseAsync<T>(response).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -115,8 +115,8 @@ public class AllegroHttpClient : IDisposable
         {
             LogRequest("POST", url, data);
             var json = JsonSerializer.Serialize(data, _jsonOptions);
-            var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
+            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
+            using var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
             return await HandleResponseAsync<TResponse>(response).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -133,7 +133,7 @@ public class AllegroHttpClient : IDisposable
         var url = BuildUrl(endpoint, queryParams);
         LogRequest("POST", url, data);
         var json = JsonSerializer.Serialize(data, _jsonOptions);
-        var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
+        using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
         var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -157,8 +157,8 @@ public class AllegroHttpClient : IDisposable
         {
             LogRequest("POST", url, data);
             var json = JsonSerializer.Serialize(data, _jsonOptions);
-            var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
+            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
+            using var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
             await HandleResponseAsync(response).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);
@@ -178,8 +178,8 @@ public class AllegroHttpClient : IDisposable
         {
             LogRequest("PUT", url, data);
             var json = JsonSerializer.Serialize(data, _jsonOptions);
-            var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
+            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
+            using var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
             return await HandleResponseAsync<TResponse>(response).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -198,8 +198,8 @@ public class AllegroHttpClient : IDisposable
         {
             LogRequest("PUT", url, data);
             var json = JsonSerializer.Serialize(data, _jsonOptions);
-            var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
+            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
+            using var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
             await HandleResponseAsync(response).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);
@@ -267,9 +267,9 @@ public class AllegroHttpClient : IDisposable
         {
             LogRequest("PATCH", url, data);
             var json = JsonSerializer.Serialize(data, _jsonOptions);
-            var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            var request = new HttpRequestMessage(HttpMethod.Patch, url) { Content = content };
-            var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
+            using var request = new HttpRequestMessage(HttpMethod.Patch, url) { Content = content };
+            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return await HandleResponseAsync<TResponse>(response).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -283,7 +283,7 @@ public class AllegroHttpClient : IDisposable
         await ExecuteWithRetryAsync(async () =>
         {
             LogRequest("DELETE", url);
-            var response = await _httpClient.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
+            using var response = await _httpClient.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
             await HandleResponseAsync(response).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);

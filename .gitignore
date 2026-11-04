@@ -488,3 +488,15 @@ coverage/
 # JetBrains Rider
 .idea/
 *.sln.iml
+
+.venv/
+
+vendor/
+
+.pytest_cache/
+
+dist/source.zip
+
+.phpunit.result.cache
+
+.venv*/

@@ -1151,3 +1151,7 @@ For questions, issues, or feature requests:
 - Check existing documentation
 - Review the [Allegro API docs](https://developer.allegro.pl/)
 
+
+## Contributor verification
+
+See [repository verification](docs/repository-verification.md) for reproducible local commands, CI, security scanning, packaging, and validation limits.
