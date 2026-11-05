@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Verify Make help and command graph
+        run: |
+          make help
+          make --dry-run install test build package clean security
       - run: make audit-install
       - run: make audit-lint
       - run: make audit-test

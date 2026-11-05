@@ -1,60 +1,74 @@
+# GNU Make; Git Bash is required on Windows for existing shell recipes.
+ifeq ($(OS),Windows_NT)
+BASH ?= C:/Program Files/Git/bin/bash.exe
+else
+BASH ?= /bin/bash
+endif
+SHELL := $(BASH)
 .DEFAULT_GOAL := help
+PYTHON ?= python
+DOTNET ?= dotnet
+GIT ?= git
+SOURCE_ZIP ?= dist/source.zip
 
-help:
-	@echo "Targets: install dev test lint build clean package security repository-check"
 
-.PHONY: lint
-lint:
-	python3 tools/check_sources.py
+help: ## Show available targets without starting services or changing files
+	@"$(PYTHON)" tools/make_support.py help
 
-.PHONY: clean
-clean:
-	python3 -c "from pathlib import Path; import shutil; p=Path('dist/source.zip'); p.unlink(missing_ok=True)"
+lint: ## Run source quality checks without changing files
+	"$(PYTHON)" tools/check_sources.py
 
-.PHONY: package
-package:
-	mkdir -p dist
-	git archive --format=zip HEAD -o dist/source.zip
+clean: ## Remove only the committed-source archive; preserve dependencies and data
+	"$(PYTHON)" tools/make_support.py clean "$(SOURCE_ZIP)"
 
-.PHONY: install
-install:
-	dotnet restore "AllegroApi.sln"
+package: ## Archive committed sources into SOURCE_ZIP (not an installable binary)
+	"$(PYTHON)" tools/make_support.py source-package "$(SOURCE_ZIP)" --git "$(GIT)"
 
-.PHONY: dev
-dev:
-	@echo "See README.md for the application-specific development entry point."
+install: ## Install declared development dependencies
+	"$(DOTNET)" restore "AllegroApi.sln"
 
-.PHONY: test
-test:
-	dotnet test "AllegroApi.sln" --configuration Release
+dev: ## Run the demo application (requires local Allegro API configuration)
+	"$(DOTNET)" run --project "examples/DemoApp/DemoApp.csproj"
 
-.PHONY: build
-build:
-	dotnet build "AllegroApi.sln" --configuration Release
+test: ## Run the project regression suite
+	"$(DOTNET)" test "AllegroApi.sln" --configuration Release
 
-.PHONY: security
-security:
-	python3 tools/check_dotnet_dependencies.py "AllegroApi.sln"
+build: ## Build or validate the project artifacts
+	"$(DOTNET)" build "AllegroApi.sln" --configuration Release
 
-.PHONY: audit-lint
-audit-lint:
-	python3 tools/check_sources.py
+security: ## Run the project security/dependency checks
+	"$(PYTHON)" tools/check_dotnet_dependencies.py "AllegroApi.sln"
 
-.PHONY: audit-test
-audit-test:
-	dotnet test "AllegroApi.sln" --configuration Release
+audit-lint: makefile-check ## Run the CI source quality checks
+	"$(PYTHON)" tools/check_sources.py
 
-.PHONY: audit-build
-audit-build:
-	dotnet build "AllegroApi.sln" --configuration Release
+audit-test: ## Run the complete CI regression suite
+	"$(DOTNET)" test "AllegroApi.sln" --configuration Release
 
-.PHONY: audit-security
-audit-security:
-	python3 tools/check_dotnet_dependencies.py "AllegroApi.sln"
+audit-build: ## Run the CI build checks
+	"$(DOTNET)" build "AllegroApi.sln" --configuration Release
 
-.PHONY: repository-check
-repository-check: audit-lint audit-test audit-build
+audit-security: ## Run the CI security checks
+	"$(PYTHON)" tools/check_dotnet_dependencies.py "AllegroApi.sln"
 
-.PHONY: audit-install
-audit-install:
-	dotnet restore "AllegroApi.sln"
+repository-check: audit-lint audit-test audit-build ## Run all existing CI lint, test and build checks
+
+audit-install: ## Install the locked CI dependencies
+	"$(DOTNET)" restore "AllegroApi.sln"
+
+source-package: package ## Alias for the committed-source archive
+check: repository-check ## Run the existing lint, test and build gate
+
+
+CONFIGURATION ?= Release
+PACK_DIR ?= dist/nuget
+pack: ## Build a NuGet package into the guarded PACK_DIR
+	"$(PYTHON)" tools/make_support.py guard "$(PACK_DIR)"
+	"$(DOTNET)" pack "src/AllegroApi/AllegroApi.csproj" --configuration "$(CONFIGURATION)" --output "$(PACK_DIR)"
+
+makefile-check: ## Test output safety, path spaces and source-archive integrity
+	"$(PYTHON)" tools/test_make_support.py
+
+.PHONY: help lint clean package install dev test build \
+	security audit-lint audit-test audit-build audit-security repository-check audit-install source-package \
+	check pack makefile-check

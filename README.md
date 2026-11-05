@@ -1160,3 +1160,7 @@ See [repository verification](docs/repository-verification.md) for reproducible 
 
 Copyright (c) 2026 Hayk Jomardyan - Lolisoft.
 See COPYRIGHT.md for attribution and existing license notices.
+
+## Make commands
+
+See [MAKEFILE.md](MAKEFILE.md) for targets, Windows prerequisites, tool overrides, and safe cleanup.
