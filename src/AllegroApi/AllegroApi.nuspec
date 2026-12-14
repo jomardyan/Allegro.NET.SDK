@@ -32,8 +32,8 @@
     <file src="bin\Release\net8.0\AllegroApi.pdb" target="lib\net8.0" />
     
     <!-- Documentation -->
-    <file src="README.nuget.md" target="" />
-    <file src="..\..\LICENSE" target="" />
-    <file src="..\..\RELEASE_NOTES.md" target="" />
+    <file src="README.nuget.md" target="README.nuget.md" />
+    <file src="..\..\LICENSE" target="LICENSE" />
+    <file src="..\..\RELEASE_NOTES.md" target="RELEASE_NOTES.md" />
   </files>
 </package>
