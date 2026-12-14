@@ -90,7 +90,7 @@ public class AfterSalesClient
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<ReturnPolicyRequest, ReturnPolicyResponse>(
             $"/after-sales-service-conditions/return-policies/{returnPolicyId}",
-            request,
+            request with { IsFulfillment = null },
             null,
             cancellationToken);
     }

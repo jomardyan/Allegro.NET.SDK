@@ -169,6 +169,15 @@ public record IssueCheckoutForm
 /// </summary>
 public record IssueState
 {
+    [JsonPropertyName("isFreeReturnAvailable")]
+    public bool? IsFreeReturnAvailable { get; init; }
+
+    [JsonPropertyName("returnRequired")]
+    public bool? ReturnRequired { get; init; }
+
+    [JsonPropertyName("chatActive")]
+    public bool? ChatActive { get; init; }
+
     /// <summary>
     /// Current status.
     /// </summary>
@@ -439,6 +448,15 @@ public record IssueStateChange
 /// </summary>
 public record AddIssueMessageRequest
 {
+    /// <summary>Offer the buyer a free Allegro Smart! label for an eligible claim.</summary>
+    public const string AllegroFreeReturn = "RETURN_ALLEGRO_FREE_RETURN";
+
+    [JsonPropertyName("type")]
+    public string Type { get; init; } = "REGULAR";
+
+    [JsonPropertyName("attachments")]
+    public List<IssueAttachmentId>? Attachments { get; init; }
+
     /// <summary>
     /// Message text (at least one of text or attachment required).
     /// </summary>
@@ -448,8 +466,12 @@ public record AddIssueMessageRequest
     /// <summary>
     /// Attachment ID (from POST /sale/issues/attachments).
     /// </summary>
-    [JsonPropertyName("attachment")]
-    public string? Attachment { get; init; }
+    [JsonIgnore]
+    public string? Attachment
+    {
+        get => Attachments?.FirstOrDefault()?.Id;
+        init => Attachments = value == null ? null : [new IssueAttachmentId { Id = value }];
+    }
 }
 
 /// <summary>

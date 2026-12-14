@@ -6,7 +6,7 @@
 [![CI](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/ci.yml/badge.svg)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/ci.yml)
 [![Build and Test (Multi-OS)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/build-test.yml/badge.svg)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/build-test.yml)
 
-A modern .NET client library for the [Allegro REST API](https://developer.allegro.pl/). This SDK provides strongly-typed access to 240+ API endpoints across 36 specialized clients, covering 100% of the documented Allegro marketplace platform.
+A modern .NET client library for the [Allegro REST API](https://developer.allegro.pl/). This SDK provides strongly-typed access to 240+ API endpoints across 36 specialized clients.
 
 > **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
 
@@ -18,7 +18,7 @@ A modern .NET client library for the [Allegro REST API](https://developer.allegr
 
 **Modern Async** - All API calls use async/await patterns with cancellation token support for efficient resource usage.
 
-**Production Ready** - Automatic retry logic with exponential backoff, 11 specialized exception types, rate limit handling, and 185 unit tests.
+**Production Ready** - Automatic retry logic with exponential backoff, 11 specialized exception types, rate limit handling, and over 200 unit tests.
 
 **Multi-Environment** - Switch between production and sandbox environments without code changes.
 
@@ -58,32 +58,11 @@ var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams
 });
 ```
 
-## API Coverage (267/267 Documented Endpoints = 100%)
+## Allegro API news
 
-| Category | Methods | Status |
-|----------|---------|--------|
-| Offer Management | 17 | Complete |
-| Products | 5 | Complete |
-| Categories | 4 | Complete |
-| Orders | 7 | Complete |
-| Fulfillment | 17 | Complete - ASN, Stock, Parcels, Tax IDs |
-| Images & Attachments | 6 | Complete |
-| Shipping & Delivery | 7 | Complete |
-| After-Sales Services | 12 | Complete |
-| Payments | 2 | Complete |
-| Billing | 3 | Complete |
-| Messaging | 5 | Complete |
-| User Ratings | 5 | Complete |
-| Disputes & Attachments | 7 | Complete |
-| Points of Service | 5 | Complete |
-| Shipment Management | 13 | Complete |
-| Customer Returns | 3 | Complete |
-| Batch Operations | 9 | Complete |
-| Listing & Discovery | 4 | Complete |
-| Badge Campaigns | 6 | Complete |
-| Classifieds | 4 | Complete |
-| Advanced Features | 30+ | Variants, Tags, Bundles, Services |
-| EU Compliance | 10 | Responsible Persons/Producers (GPSR) |
+The December 2026 update adds campaign eligibility checks, PDF return forms, one-step invoice uploads, warehouse lookup and ingredient parsing. Use `client.Messaging.Beta` for purchase issues. Standard messaging keeps public.v1 pagination.
+
+See [examples and migration notes](https://github.com/jomardyan/Allegro.NET.SDK#allegro-api-news) and the bundled RELEASE_NOTES.md.
 
 ## Core Capabilities
 

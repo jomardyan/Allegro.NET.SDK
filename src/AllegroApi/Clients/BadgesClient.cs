@@ -176,4 +176,27 @@ public class BadgesClient
 
         return response;
     }
+
+    /// <summary>
+    /// Lists offers selected for a campaign during its application period.
+    /// Omit meetsConditions for both eligible offers and those with violations.
+    /// </summary>
+    public Task<SelectedOffersResponse> GetSelectedOffersAsync(string campaignId, string? offerId = null,
+        bool? meetsConditions = null, int? offset = null, int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(campaignId);
+        var query = new Dictionary<string, string>();
+        if (!string.IsNullOrEmpty(offerId))
+            query["offerId"] = offerId;
+        if (meetsConditions.HasValue)
+            query["meetsConditions"] = meetsConditions.Value ? "true" : "false";
+        if (offset.HasValue)
+            query["offset"] = offset.Value.ToString();
+        if (limit.HasValue)
+            query["limit"] = limit.Value.ToString();
+
+        return _httpClient.GetAsync<SelectedOffersResponse>(
+            $"/sale/badge-campaigns/{Uri.EscapeDataString(campaignId)}/selected-offers", query, cancellationToken);
+    }
 }

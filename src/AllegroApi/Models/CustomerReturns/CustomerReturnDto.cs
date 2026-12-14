@@ -31,6 +31,12 @@ public record CustomerReturnResponse
 /// </summary>
 public record CustomerReturn
 {
+    [JsonPropertyName("updatedAt")]
+    public DateTimeOffset? UpdatedAt { get; init; }
+
+    [JsonPropertyName("isFulfillment")]
+    public bool? IsFulfillment { get; init; }
+
     /// <summary>
     /// Customer return identifier.
     /// </summary>
@@ -148,8 +154,16 @@ public record ReturnItemDto
     /// <summary>
     /// Return reason.
     /// </summary>
+    [JsonIgnore]
+    public string? Reason
+    {
+        get => ReasonDetails?.Type;
+        init => ReasonDetails = value == null ? null : new ReturnItemReason(value, null);
+    }
+
     [JsonPropertyName("reason")]
-    public string? Reason { get; init; }
+    [JsonConverter(typeof(ReturnItemReasonConverter))]
+    public ReturnItemReason? ReasonDetails { get; init; }
 }
 
 /// <summary>
@@ -205,6 +219,9 @@ public record ParcelSenderDto
 /// </summary>
 public record ReturnRejectionDto
 {
+    public string? Code { get; init; }
+    public DateTimeOffset? CreatedAt { get; init; }
+
     /// <summary>
     /// Rejection reason.
     /// </summary>
@@ -223,9 +240,20 @@ public record ReturnRejectionDto
 /// </summary>
 public record CustomerReturnRefundRejectionRequest
 {
+    /// <summary>Rejection code, e.g. ITEM_MISMATCH or NO_RETURN_RIGHT.</summary>
+    public string Code { get; init; } = "REFUND_REJECTED";
+
     /// <summary>
     /// Reason for rejecting the return refund.
     /// </summary>
     [JsonPropertyName("reason")]
     public string? Reason { get; init; }
+}
+
+/// <summary>Open-ended reason code and optional buyer comment, including automotive returns.</summary>
+public record ReturnItemReason(string? Type, string? UserComment);
+
+internal sealed class ReturnItemReasonConverter : Common.StringOrObjectConverter<ReturnItemReason>
+{
+    protected override ReturnItemReason FromString(string value) => new(value, null);
 }

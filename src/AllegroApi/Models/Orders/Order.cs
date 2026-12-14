@@ -7,6 +7,9 @@ namespace AllegroApi.Models.Orders;
 /// </summary>
 public class Order
 {
+    [JsonPropertyName("codBookedPayments")]
+    public List<CodBookedPayment>? CodBookedPayments { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -40,8 +43,16 @@ public class Order
     [JsonPropertyName("discounts")]
     public List<Discount> Discounts { get; set; } = new();
 
+    [JsonIgnore]
+    public string? Note
+    {
+        get => NoteDetails?.Text;
+        set => NoteDetails = value == null ? null : new OrderNote(value);
+    }
+
     [JsonPropertyName("note")]
-    public string? Note { get; set; }
+    [JsonConverter(typeof(OrderNoteConverter))]
+    public OrderNote? NoteDetails { get; set; }
 
     [JsonPropertyName("marketplace")]
     public OrderMarketplace? Marketplace { get; set; }
@@ -277,6 +288,9 @@ public class Invoice
 
 public class LineItem
 {
+    [JsonPropertyName("allegroAds")]
+    public LineItemAllegroAds? AllegroAds { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -430,4 +444,16 @@ public class OrderSearchParams
         
         return parameters;
     }
+}
+
+/// <summary>Cash on delivery payment settled by Allegro.</summary>
+public record CodBookedPayment(string PaymentId, string ShipmentId, Common.Money PaidAmount, DateTimeOffset PaidAt);
+
+public record LineItemAllegroAds(bool Attributed);
+
+public record OrderNote(string Text);
+
+internal sealed class OrderNoteConverter : Common.StringOrObjectConverter<OrderNote>
+{
+    protected override OrderNote FromString(string value) => new(value);
 }

@@ -263,6 +263,9 @@ public class External
 
 public class Location
 {
+    [JsonPropertyName("street")]
+    public string? Street { get; set; }
+
     [JsonPropertyName("city")]
     public string? City { get; set; }
 

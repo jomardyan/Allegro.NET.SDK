@@ -166,7 +166,7 @@ class Program
             var result = await c.Users.GetUserRatingsAsync(limit: 5);
             Console.WriteLine($"  Total ratings: {result.Count ?? 0}");
             foreach (var r in result.Ratings?.Take(3) ?? Enumerable.Empty<AllegroApi.Models.Users.UserRating>())
-                Console.WriteLine($"  [{r.Score}]  {r.Comment?.Truncate(55)}  — {r.Author?.Login}");
+                Console.WriteLine($"  [{r.Recommended}]  {r.Comment?.Truncate(55)}  — {r.Buyer?.Login}");
         });
     }
 
@@ -204,7 +204,7 @@ class Program
 
             var p = await c.Categories.GetCategoryParametersAsync(firstId);
             Console.WriteLine($"  Category '{firstId}' — parameters: {p?.Parameters?.Count ?? 0}");
-            foreach (var param in p?.Parameters?.Take(4) ?? Enumerable.Empty<AllegroApi.Models.Categories.CategoryParameter>())
+            foreach (var param in p?.Parameters?.Take(4) ?? Enumerable.Empty<AllegroApi.Models.Categories.CategoryParameterDto>())
                 Console.WriteLine($"  {param.Id,-8} {param.Name?.Truncate(30),-30} type: {param.Type}  required: {param.Required}");
         });
 
@@ -215,14 +215,14 @@ class Program
             if (firstId is null) { Console.WriteLine("  No categories found"); return; }
 
             var tax = await c.Categories.GetTaxSettingsForCategoryAsync(firstId);
-            Console.WriteLine($"  Tax settings for '{firstId}': {tax?.TaxSettings?.Count ?? 0} entries");
+            Console.WriteLine($"  Tax settings for '{firstId}': {tax?.Rates?.Count ?? 0} entries");
         });
 
         await RunDemo("2e. Category Events (latest 5)", async () =>
         {
             var result = await c.Categories.GetCategoryEventsAsync(limit: 5);
-            Console.WriteLine($"  Events: {result?.CategoryEvents?.Count ?? 0}");
-            foreach (var ev in result?.CategoryEvents?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Categories.CategoryEvent>())
+            Console.WriteLine($"  Events: {result?.Events?.Count ?? 0}");
+            foreach (var ev in result?.Events?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Categories.CategoryEvent>())
                 Console.WriteLine($"  {ev.OccurredAt:yyyy-MM-dd HH:mm}  {ev.Type,-20}  category: {ev.Category?.Id}");
         });
     }
@@ -245,8 +245,8 @@ class Program
         await RunDemo("3b. Matching Categories ('smartwatch')", async () =>
         {
             var result = await c.Products.GetMatchingCategoriesAsync("smartwatch");
-            Console.WriteLine($"  Matching categories: {result?.MatchingCategories?.Count ?? 0}");
-            foreach (var cat in result?.MatchingCategories?.Take(4) ?? Enumerable.Empty<AllegroApi.Models.Products.CategoryInfo>())
+            Console.WriteLine($"  Matching categories: {result?.Categories?.Count ?? 0}");
+            foreach (var cat in result?.Categories?.Take(4) ?? Enumerable.Empty<AllegroApi.Models.Products.MatchingCategory>())
                 Console.WriteLine($"  {cat.Id,-12} {cat.Name}");
         });
 
@@ -305,8 +305,8 @@ class Program
 
             var rating = await c.Offers.GetOfferRatingAsync(offerId);
             Console.WriteLine($"  Offer {offerId[..8]}…");
-            Console.WriteLine($"  Average : {rating.AverageRating}");
-            Console.WriteLine($"  Count   : {rating.RatingCount ?? 0}");
+            Console.WriteLine($"  Average : {rating.AverageScore}");
+            Console.WriteLine($"  Count   : {rating.TotalResponses ?? 0}");
         });
     }
 
@@ -380,9 +380,9 @@ class Program
             if (orderId is null) { Console.WriteLine("  No orders found"); return; }
 
             var ship = await c.Orders.GetOrderShipmentsAsync(orderId);
-            Console.WriteLine($"  Order {orderId[..8]}… — waybills: {ship.WaybillCreated?.Count ?? 0}");
-            foreach (var w in ship.WaybillCreated?.Take(3) ?? Enumerable.Empty<CheckoutFormWaybill>())
-                Console.WriteLine($"  carrier: {w.CarrierId,-20} tracking: {w.WaybillId}");
+            Console.WriteLine($"  Order {orderId[..8]}… — waybills: {ship.Shipments?.Count ?? 0}");
+            foreach (var w in ship.Shipments?.Take(3) ?? Enumerable.Empty<CheckoutFormWaybill>())
+                Console.WriteLine($"  carrier: {w.CarrierId,-20} tracking: {w.Waybill}");
         });
     }
 
@@ -408,7 +408,7 @@ class Program
             var result = await c.Billing.GetBillingEntriesAsync(limit: 10);
             Console.WriteLine($"  Entries: {result.Count ?? 0}");
             foreach (var e in result.BillingEntriesList?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Billing.BillingEntry>())
-                Console.WriteLine($"  {e.OccurredAt:yyyy-MM-dd}  {e.Type?.Truncate(28),-28} {e.Value?.Amount,10} {e.Value?.Currency}");
+                Console.WriteLine($"  {e.OccurredAt:yyyy-MM-dd}  {e.TypeDetails?.Name?.Truncate(28),-28} {e.Value?.Amount,10} {e.Value?.Currency}");
         });
 
         await RunDemo("5c. Billing Types", async () =>
@@ -551,7 +551,7 @@ class Program
             var result = await c.PostPurchaseIssues.GetIssuesAsync(limit: 5);
             Console.WriteLine($"  Issues: {result.Issues?.Count ?? 0}");
             foreach (var i in result.Issues?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.PostPurchaseIssues.PostPurchaseIssue>())
-                Console.WriteLine($"  {i.Id?[..8]}…  [{i.Status,-14}]  type: {i.Type}");
+                Console.WriteLine($"  {i.Id?[..8]}…  [{i.CurrentState?.Status,-14}]  type: {i.Type}");
         });
 
         await RunDemo("9d. Commission Refund Claims (5)", async () =>
@@ -639,7 +639,7 @@ class Program
             Console.WriteLine($"  Order: {orderId[..8]}…");
             Console.WriteLine($"  Delivery options : {proposals.DeliveryOptions?.Count ?? 0}");
             foreach (var opt in proposals.DeliveryOptions?.Take(3) ?? Enumerable.Empty<AllegroApi.Models.ShipmentManagement.DeliveryOptionDto>())
-                Console.WriteLine($"  {opt.Owner?.Truncate(20),-20}  {opt.PickupDate}");
+                Console.WriteLine($"  {opt.DeliveryType?.Truncate(20),-20}  {opt.PackageType}");
         });
     }
 
@@ -676,16 +676,7 @@ class Program
                                   $"offers: {b.Offers?.Count ?? 0}  discount: {b.Discount?.Percentage}%");
         });
 
-        await RunDemo("12d. Turnover Discounts", async () =>
-        {
-            var result = await c.SaleExtensions.GetTurnoverDiscountsAsync();
-            Console.WriteLine($"  Discount definitions: {result?.Count ?? 0}");
-            foreach (var d in result?.Take(3) ?? Enumerable.Empty<AllegroApi.Models.SaleExtensions.TurnoverDiscountDto>())
-                Console.WriteLine($"  Marketplace: {d.MarketplaceId,-22} status: {d.Status}  " +
-                                  $"thresholds: {d.Definitions?.FirstOrDefault()?.Thresholds?.Count ?? 0}");
-        });
-
-        await RunDemo("12e. Promotion Packages", async () =>
+        await RunDemo("12d. Promotion Packages", async () =>
         {
             var result = await c.SaleExtensions.GetPromotionPackagesAsync();
             Console.WriteLine($"  Base  : {result.BasePackages?.Count ?? 0}  Extra: {result.ExtraPackages?.Count ?? 0}");
@@ -693,7 +684,7 @@ class Program
                 Console.WriteLine($"  {p.Id?.Truncate(30),-30} {p.Name?.Truncate(20),-20} cycle: {p.CycleDuration}");
         });
 
-        await RunDemo("12f. Additional Services Categories", async () =>
+        await RunDemo("12e. Additional Services Categories", async () =>
         {
             var result = await c.SaleExtensions.GetAdditionalServicesCategoriesAsync();
             Console.WriteLine($"  Categories: {result.Categories?.Count ?? 0}");
@@ -701,7 +692,7 @@ class Program
                 Console.WriteLine($"  {cat.Name?.Truncate(30),-30}  definitions: {cat.Definitions?.Count ?? 0}");
         });
 
-        await RunDemo("12g. Promo Options for Seller Offers (first 3)", async () =>
+        await RunDemo("12f. Promo Options for Seller Offers (first 3)", async () =>
         {
             var result = await c.SaleExtensions.GetPromoOptionsForSellerOffersAsync(limit: 3);
             Console.WriteLine($"  Total offers with promo options: {result.TotalCount ?? 0}");
@@ -718,24 +709,7 @@ class Program
     {
         PrintGroupHeader("GROUP 13 — Allegro Prices & Price Automation");
 
-        await RunDemo("13a. Allegro Prices Eligibility", async () =>
-        {
-            var r = await c.AllegroPrices.GetAccountEligibilityAsync();
-            Console.WriteLine($"  Eligible   : {r.Eligible}");
-            Console.WriteLine($"  Reason code: {r.ReasonCode ?? "—"}");
-            Console.WriteLine($"  Message    : {r.Message?.Truncate(80) ?? "—"}");
-        });
-
-        await RunDemo("13b. Allegro Prices Account Consent", async () =>
-        {
-            var r = await c.AllegroPrices.GetAccountConsentAsync();
-            Console.WriteLine($"  Global consent: {r.Status}");
-            if (r.Marketplaces != null)
-                foreach (var kv in r.Marketplaces.Take(5))
-                    Console.WriteLine($"    {kv.Key,-22} {kv.Value?.Status}");
-        });
-
-        await RunDemo("13c. Alle Discount Campaigns", async () =>
+        await RunDemo("13a. Alle Discount Campaigns", async () =>
         {
             var r = await c.AllegroPrices.GetCampaignsAsync();
             Console.WriteLine($"  Campaigns: {r.Campaigns?.Count ?? 0}");
@@ -743,15 +717,15 @@ class Program
                 Console.WriteLine($"  {camp.Id?[..8]}…  [{camp.Status,-10}]  {camp.Name?.Truncate(35),-35}  {camp.StartDate}");
         });
 
-        await RunDemo("13d. Allegro Prices Account Participation", async () =>
+        await RunDemo("13b. Allegro Prices Account Participation", async () =>
         {
             var r = await c.AllegroPrices.GetAccountParticipationAsync();
             Console.WriteLine($"  Marketplace participation entries: {r.Marketplaces?.Count ?? 0}");
             foreach (var m in r.Marketplaces?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Pricing.AccountParticipationMarketplace>())
-                Console.WriteLine($"  {m.MarketplaceId,-22} status: {m.ParticipationStatus}");
+                Console.WriteLine($"  {m.Id,-22} status: {m.Status}");
         });
 
-        await RunDemo("13e. Price Automation Rules", async () =>
+        await RunDemo("13c. Price Automation Rules", async () =>
         {
             var r = await c.PriceAutomation.GetRulesAsync();
             Console.WriteLine($"  Rules: {r.Rules?.Count ?? 0}");
@@ -778,8 +752,8 @@ class Program
         await RunDemo("14b. Additional Emails", async () =>
         {
             var r = await c.AdditionalEmails.GetAdditionalEmailsAsync();
-            Console.WriteLine($"  Additional emails: {r.AdditionalEmails?.Count ?? 0}");
-            foreach (var e in r.AdditionalEmails?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Account.AdditionalEmail>())
+            Console.WriteLine($"  Additional emails: {r.Emails?.Count ?? 0}");
+            foreach (var e in r.Emails?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Account.AdditionalEmail>())
                 Console.WriteLine($"  {e.Id,-36}  {e.Email}");
         });
 
@@ -803,7 +777,7 @@ class Program
         {
             var r = await c.SizeTables.GetSizeTableTemplatesAsync();
             Console.WriteLine($"  Templates: {r.Templates?.Count ?? 0}");
-            foreach (var t in r.Templates.Take(5))
+            foreach (var t in r.Templates?.Take(5) ?? [])
                 Console.WriteLine($"  {t.Id?[..8]}…  {t.Name?.Truncate(28),-28}  headers: {t.Headers?.Count ?? 0}");
         });
 
@@ -868,7 +842,7 @@ class Program
             var r = await c.Miscellaneous.GetOfferEventsAsync(limit: 5);
             Console.WriteLine($"  Offer events: {r.OfferEvents?.Count ?? 0}");
             foreach (var ev in r.OfferEvents?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Miscellaneous.SellerOfferEvent>())
-                Console.WriteLine($"  {ev.OccurredAt:HH:mm:ss}  {ev.Type?.Truncate(30),-30}  offer: {ev.OfferId?[..8]}…");
+                Console.WriteLine($"  {ev.OccurredAt:HH:mm:ss}  {ev.Type?.Truncate(30),-30}  offer: {ev.OfferId?.Truncate(18)}…");
         });
 
         await RunDemo("15f. Compatibility Supported Categories", async () =>
@@ -882,9 +856,9 @@ class Program
         await RunDemo("15g. Badge Campaigns", async () =>
         {
             var r = await c.Badges.GetBadgeCampaignsAsync();
-            Console.WriteLine($"  Campaigns: {r.Campaigns?.Count ?? 0}");
-            foreach (var camp in r.Campaigns?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.SaleExtensions.BadgeCampaign>())
-                Console.WriteLine($"  {camp.Id?[..8]}…  [{camp.Status,-10}]  {camp.Name?.Truncate(35)}");
+            Console.WriteLine($"  Campaigns: {r.BadgeCampaigns?.Count ?? 0}");
+            foreach (var camp in r.BadgeCampaigns?.Take(5) ?? Enumerable.Empty<AllegroApi.Models.Badges.BadgeCampaign>())
+                Console.WriteLine($"  {camp.Id.Truncate(24)}…  [{camp.Type,-10}]  {camp.Name?.Truncate(35)}");
         });
 
         await RunDemo("15h. Classifieds Package Configs (first category)", async () =>
@@ -1001,7 +975,7 @@ class Program
             }
         });
 
-        await RunDemo("18c. Exception Hierarchy Reference", async () =>
+        await RunDemo("18c. Exception Hierarchy Reference", () =>
         {
             var hierarchy = new[]
             {
@@ -1019,6 +993,7 @@ class Program
             };
             foreach (var line in hierarchy)
                 Console.WriteLine($"  {line}");
+            return Task.CompletedTask;
         });
     }
 

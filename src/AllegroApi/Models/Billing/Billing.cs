@@ -35,8 +35,22 @@ public record BillingEntry
     /// <summary>
     /// Entry type (e.g., "COMMISSION", "PROMOTION", "LISTING_FEE").
     /// </summary>
+    [JsonIgnore]
+    public string? Type
+    {
+        get => TypeDetails?.Id;
+        init => TypeDetails = value == null ? null : new BillingTypeInfo { Id = value };
+    }
+
     [JsonPropertyName("type")]
-    public string? Type { get; init; }
+    [JsonConverter(typeof(BillingTypeInfoConverter))]
+    public BillingTypeInfo? TypeDetails { get; init; }
+
+    [JsonPropertyName("asset")]
+    public string? Asset { get; init; }
+
+    [JsonPropertyName("marketplaceId")]
+    public string? MarketplaceId { get; init; }
 
     /// <summary>
     /// Entry amount.
@@ -218,6 +232,9 @@ public record BillingTypesResponse
 /// </summary>
 public record BillingTypeInfo
 {
+    [JsonPropertyName("group")]
+    public BillingTypeGroup? Group { get; init; }
+
     /// <summary>
     /// Type identifier (e.g., "LIS" for listing fee, "SUC" for success fee).
     /// </summary>
@@ -229,4 +246,11 @@ public record BillingTypeInfo
     /// </summary>
     [JsonPropertyName("name")]
     public string? Name { get; init; }
+}
+
+public record BillingTypeGroup(string Id, string Name);
+
+internal sealed class BillingTypeInfoConverter : Common.StringOrObjectConverter<BillingTypeInfo>
+{
+    protected override BillingTypeInfo FromString(string value) => new() { Id = value };
 }

@@ -787,3 +787,6 @@ public record RemovalDeliveryAddress
     [JsonPropertyName("countryCode")]
     public string? CountryCode { get; init; }
 }
+
+/// <summary>The seller's assigned One Fulfillment warehouse.</summary>
+public record FulfillmentWarehouse(string Id, string Name, Offers.Location Location);

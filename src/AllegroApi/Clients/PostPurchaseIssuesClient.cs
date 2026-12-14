@@ -37,25 +37,23 @@ public class PostPurchaseIssuesClient
         List<string>? statuses = null,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>();
+        var queryParams = new List<KeyValuePair<string, string>>();
         if (!string.IsNullOrEmpty(checkoutFormId))
-            queryParams["checkoutForm.id"] = checkoutFormId;
+            queryParams.Add(new("checkoutForm.id", checkoutFormId));
         if (limit.HasValue)
-            queryParams["limit"] = limit.Value.ToString();
+            queryParams.Add(new("limit", limit.Value.ToString()));
         if (offset.HasValue)
-            queryParams["offset"] = offset.Value.ToString();
+            queryParams.Add(new("offset", offset.Value.ToString()));
         if (statuses != null && statuses.Count > 0)
         {
             foreach (var status in statuses)
             {
-                queryParams.Add("status", status);
+                queryParams.Add(new("status", status));
             }
         }
 
-        return _httpClient.GetAsync<PostPurchaseIssueListResponse>(
-            "/sale/issues",
-            queryParams.Count > 0 ? queryParams : null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<PostPurchaseIssueListResponse>(
+            HttpMethod.Get, "/sale/issues", cancellationToken, queryParams);
     }
 
     /// <summary>
@@ -69,10 +67,8 @@ public class PostPurchaseIssuesClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(issueId);
-        return _httpClient.GetAsync<PostPurchaseIssue>(
-            $"/sale/issues/{issueId}",
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<PostPurchaseIssue>(
+            HttpMethod.Get, $"/sale/issues/{issueId}", cancellationToken);
     }
 
     /// <summary>
@@ -97,10 +93,8 @@ public class PostPurchaseIssuesClient
         if (offset.HasValue)
             queryParams["offset"] = offset.Value.ToString();
 
-        return _httpClient.GetAsync<IssueChatResponse>(
-            $"/sale/issues/{issueId}/chat",
-            queryParams.Count > 0 ? queryParams : null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<IssueChatResponse>(
+            HttpMethod.Get, $"/sale/issues/{issueId}/chat", cancellationToken, queryParams);
     }
 
     /// <summary>
@@ -118,11 +112,8 @@ public class PostPurchaseIssuesClient
     {
         ArgumentNullException.ThrowIfNull(issueId);
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<AddIssueMessageRequest, IssueMessage>(
-            $"/sale/issues/{issueId}/message",
-            request,
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<IssueMessage>(
+            HttpMethod.Post, $"/sale/issues/{issueId}/message", cancellationToken, body: request);
     }
 
     /// <summary>
@@ -137,11 +128,8 @@ public class PostPurchaseIssuesClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(declaration);
-        return _httpClient.PostAsync<IssueAttachmentDeclaration, IssueAttachmentId>(
-            "/sale/issues/attachments",
-            declaration,
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<IssueAttachmentId>(
+            HttpMethod.Post, "/sale/issues/attachments", cancellationToken, body: declaration);
     }
 
     /// <summary>
@@ -161,12 +149,14 @@ public class PostPurchaseIssuesClient
         ArgumentNullException.ThrowIfNull(attachmentId);
         ArgumentNullException.ThrowIfNull(fileBytes);
         ArgumentNullException.ThrowIfNull(contentType);
-        var response = await _httpClient.PutRawAsync(
-            $"/sale/issues/attachments/{attachmentId}",
-            fileBytes,
-            contentType,
-            cancellationToken);
-        return await _httpClient.ReadJsonAsync<IssueAttachmentId>(response).ConfigureAwait(false);
+        return await _httpClient.SendBetaAsync<IssueAttachmentId>(
+            HttpMethod.Put, $"/sale/issues/attachments/{Uri.EscapeDataString(attachmentId)}", cancellationToken,
+            createContent: () =>
+            {
+                var file = new ByteArrayContent(fileBytes);
+                file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                return file;
+            }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -180,7 +170,7 @@ public class PostPurchaseIssuesClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(attachmentId);
-        var response = await _httpClient.GetRawAsync(
+        using var response = await _httpClient.GetRawAsync(
             $"/sale/issues/attachments/{attachmentId}",
             null,
             cancellationToken);
@@ -200,10 +190,7 @@ public class PostPurchaseIssuesClient
     {
         ArgumentNullException.ThrowIfNull(issueId);
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<ClaimStatusChangeRequest>(
-            $"/sale/issues/{issueId}/status",
-            request,
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<object?>(
+            HttpMethod.Post, $"/sale/issues/{issueId}/status", cancellationToken, body: request);
     }
 }

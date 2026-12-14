@@ -246,7 +246,7 @@ public class MiscellaneousClient
 
     /// <summary>
     /// Gets events about the seller's offers from the last 24 hours.
-    /// Supports events: OFFER_ACTIVATED, OFFER_CHANGED.
+    /// Use SellerOfferEvent.CampaignParticipationChanged to track campaign participation.
     /// Rate limit: 900 requests per 60 seconds.
     /// </summary>
     /// <param name="from">Event identifier to start from (optional).</param>

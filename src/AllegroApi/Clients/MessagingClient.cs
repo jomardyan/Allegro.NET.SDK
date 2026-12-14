@@ -8,6 +8,9 @@ namespace AllegroApi.Clients;
 /// </summary>
 public class MessagingClient
 {
+    /// <summary>Opt in to beta.v1 for purchase issues and cursor-based messaging.</summary>
+    public BetaMessagingClient Beta { get; }
+
     private readonly AllegroHttpClient _httpClient;
 
     /// <summary>
@@ -17,6 +20,7 @@ public class MessagingClient
     public MessagingClient(AllegroHttpClient httpClient)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        Beta = new BetaMessagingClient(_httpClient);
     }
 
     /// <summary>

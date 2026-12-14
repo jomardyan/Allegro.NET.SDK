@@ -297,4 +297,26 @@ public class OrderManagementClient
             null,
             cancellationToken);
     }
+
+    /// <summary>Uploads a PDF invoice and optional invoice number in one request. Returns the new invoice ID.</summary>
+    public Task<OrderInvoice> UploadBillingDocumentFileAsync(string orderId, byte[] pdf,
+        string? invoiceNumber = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(orderId);
+        ArgumentNullException.ThrowIfNull(pdf);
+        if (pdf.Length == 0)
+            throw new ArgumentException("Invoice PDF must not be empty.", nameof(pdf));
+
+        return _httpClient.PostMultipartAsync<OrderInvoice>(
+            $"/order/{Uri.EscapeDataString(orderId)}/billing-documents/files", () =>
+            {
+                var form = new MultipartFormDataContent();
+                var file = new ByteArrayContent(pdf);
+                file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+                form.Add(file, "file", "invoice.pdf");
+                if (!string.IsNullOrEmpty(invoiceNumber))
+                    form.Add(new StringContent(invoiceNumber), "invoiceNumber");
+                return form;
+            }, cancellationToken);
+    }
 }

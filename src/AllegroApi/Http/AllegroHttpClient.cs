@@ -289,7 +289,59 @@ public class AllegroHttpClient : IDisposable
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private string BuildUrl(string endpoint, Dictionary<string, string>? queryParams)
+    private const string BetaJson = "application/vnd.allegro.beta.v1+json";
+
+    // Set Accept on each request so concurrent public and beta calls can share a client.
+    internal Task<T> SendBetaAsync<T>(HttpMethod method, string endpoint, CancellationToken cancellationToken,
+        IEnumerable<KeyValuePair<string, string>>? query = null, object? body = null,
+        Func<HttpContent>? createContent = null)
+    {
+        var url = BuildUrl(endpoint, query);
+        return ExecuteWithRetryAsync(async () =>
+        {
+            LogRequest(method.Method, url, body);
+            using var request = new HttpRequestMessage(method, url);
+            request.Headers.Accept.ParseAdd(BetaJson);
+            if (createContent != null)
+                request.Content = createContent();
+            else if (body != null)
+                request.Content = new StringContent(JsonSerializer.Serialize(body, _jsonOptions), Encoding.UTF8, BetaJson);
+
+            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return await HandleResponseAsync<T>(response).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    internal Task<byte[]> GetPdfAsync(string endpoint, string? language, CancellationToken cancellationToken)
+    {
+        return ExecuteWithRetryAsync(async () =>
+        {
+            LogRequest("GET", endpoint);
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            request.Headers.Accept.ParseAdd("application/pdf");
+            if (!string.IsNullOrEmpty(language))
+                request.Headers.AcceptLanguage.ParseAdd(language);
+
+            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                await HandleResponseAsync(response).ConfigureAwait(false);
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    internal Task<T> PostMultipartAsync<T>(string endpoint, Func<MultipartFormDataContent> createContent,
+        CancellationToken cancellationToken)
+    {
+        return ExecuteWithRetryAsync(async () =>
+        {
+            LogRequest("POST", endpoint);
+            using var content = createContent();
+            using var response = await _httpClient.PostAsync(endpoint, content, cancellationToken).ConfigureAwait(false);
+            return await HandleResponseAsync<T>(response).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    private string BuildUrl(string endpoint, IEnumerable<KeyValuePair<string, string>>? queryParams)
     {
         if (queryParams == null || !queryParams.Any())
             return endpoint;
@@ -307,6 +359,7 @@ public class AllegroHttpClient : IDisposable
 
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             attemptCount++;
             try
             {

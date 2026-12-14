@@ -229,6 +229,14 @@ public record SellerOfferEventsResponse
 /// </summary>
 public record SellerOfferEvent
 {
+    public const string CampaignParticipationChanged = "OFFER_CAMPAIGN_PARTICIPATION_CHANGED";
+
+    [JsonPropertyName("offer")]
+    public OfferEventReference? Offer { get; init; }
+
+    [JsonPropertyName("campaignParticipation")]
+    public OfferEventCampaignParticipation? CampaignParticipation { get; init; }
+
     /// <summary>
     /// Event identifier.
     /// </summary>
@@ -251,8 +259,17 @@ public record SellerOfferEvent
     /// Offer identifier related to the event.
     /// </summary>
     [JsonPropertyName("offerId")]
-    public string? OfferId { get; init; }
+    public string? OfferId
+    {
+        get => Offer?.Id ?? _offerId;
+        init => _offerId = value;
+    }
+    private readonly string? _offerId;
 }
+
+public record OfferEventReference(string Id);
+
+public record OfferEventCampaignParticipation(string Id, OfferEventReference Campaign, string State);
 
 /// <summary>
 /// Response containing deposit types.
@@ -271,6 +288,13 @@ public record DepositTypeResponse
 /// </summary>
 public record DepositType
 {
+    /// <summary>FIXED for a catalog price or CUSTOM for a seller-defined price.</summary>
+    [JsonPropertyName("pricingMode")]
+    public string? PricingMode { get; init; }
+
+    [JsonPropertyName("currency")]
+    public string? Currency { get; init; }
+
     /// <summary>
     /// Deposit type identifier.
     /// </summary>
@@ -305,6 +329,7 @@ public record DepositPrice
     /// Price amount.
     /// </summary>
     [JsonPropertyName("amount")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public decimal? Amount { get; init; }
 
     /// <summary>

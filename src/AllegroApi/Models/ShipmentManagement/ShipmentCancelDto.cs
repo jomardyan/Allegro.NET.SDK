@@ -49,6 +49,10 @@ public record CancelShipmentCommandStatusDto
 /// </summary>
 public record ShipmentDetailsDto
 {
+    /// <summary>Per-package waybills, including each carrier involved in transportation.</summary>
+    [JsonPropertyName("packages")]
+    public List<ShipmentPackage>? Packages { get; init; }
+
     /// <summary>
     /// Shipment identifier.
     /// </summary>
@@ -97,3 +101,8 @@ public record ShipmentDetailsDto
     [JsonPropertyName("createdAt")]
     public DateTime? CreatedAt { get; init; }
 }
+
+public record ShipmentPackage(string? Waybill, string? Type, List<TransportingInfo>? TransportingInfo);
+
+/// <summary>CarrierWaybill may be empty until the carrier assigns a tracking number.</summary>
+public record TransportingInfo(string CarrierId, string CarrierWaybill);

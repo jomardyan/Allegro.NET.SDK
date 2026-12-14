@@ -409,6 +409,7 @@ public class SaleExtensionsClient
     /// <param name="marketplaceIds">Optional list of marketplace identifiers to filter results.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of turnover discounts per marketplace.</returns>
+    [Obsolete("Allegro removed turnover discounts on November 2, 2026.")]
     public System.Threading.Tasks.Task<List<TurnoverDiscountDto>> GetTurnoverDiscountsAsync(
         IEnumerable<string>? marketplaceIds = null,
         CancellationToken cancellationToken = default)
@@ -441,6 +442,7 @@ public class SaleExtensionsClient
     /// <param name="request">Turnover discount configuration with thresholds.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Updated turnover discount details.</returns>
+    [Obsolete("Allegro removed turnover discounts on November 2, 2026.")]
     public System.Threading.Tasks.Task<TurnoverDiscountDto> CreateOrModifyTurnoverDiscountAsync(
         string marketplaceId,
         TurnoverDiscountRequest request,
@@ -461,6 +463,7 @@ public class SaleExtensionsClient
     /// <param name="marketplaceId">Marketplace identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Updated turnover discount details after deactivation.</returns>
+    [Obsolete("Allegro removed turnover discounts on November 2, 2026.")]
     public System.Threading.Tasks.Task<TurnoverDiscountDto> DeactivateTurnoverDiscountAsync(
         string marketplaceId,
         CancellationToken cancellationToken = default)

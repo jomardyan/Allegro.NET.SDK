@@ -19,6 +19,7 @@ A modern .NET client library for integrating with the Allegro marketplace API. T
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Sandbox Testing](#sandbox-testing)
+- [Allegro API news](#allegro-api-news)
 - [API Coverage](#api-coverage)
 - [Usage Examples](#usage-examples)
 - [Error Handling](#error-handling)
@@ -34,7 +35,7 @@ A modern .NET client library for integrating with the Allegro marketplace API. T
 
 ### Comprehensive API Support
 
-This library implements 240+ endpoints across 36 specialized clients, providing access to all documented Allegro API functionality:
+The SDK groups Allegro operations into 36 specialized clients.
 
 - **Listing Management** - Create, update, and manage product offers with full support for variants, translations, and attachments
 - **Order Processing** - Handle orders from receipt through fulfillment, including invoicing and returns
@@ -52,7 +53,7 @@ This library implements 240+ endpoints across 36 specialized clients, providing 
 - **Strongly Typed** - Full IntelliSense support with comprehensive XML documentation
 - **Modern Async** - All API calls use async/await patterns with cancellation token support
 - **Resilient** - Automatic retries with exponential backoff and intelligent rate limit handling
-- **Well Tested** - 185 unit tests ensure reliability
+- **Well Tested** - Over 200 tests cover SDK behavior
 - **Multiple Environments** - Seamless switching between production and sandbox
 - **Error Handling** - Detailed exception types make debugging straightforward
 
@@ -657,29 +658,76 @@ public void ConfigureServices(IServiceCollection services)
 
 ---
 
+## Allegro API news
+
+Updated December 14, 2026 against [Allegro’s announcements](https://developer.allegro.pl/news) and [REST API specification](https://developer.allegro.pl/swagger.yaml). These examples use a configured `AllegroApiClient` named `client` with a seller access token.
+
+### Returns and claims
+
+Use [inclusive update timestamps](https://developer.allegro.pl/news/zwroty-klienckie-dodalismy-pole-z-data-ostatniej-zmiany-oraz-nowe-opcje-filtrowania-6MeB3qn2ofZ) to synchronize returns. Keep the last successful upper bound for the next run and deduplicate by return ID. The [return form](https://developer.allegro.pl/news/wroty-klienckie-udostepnilismy-mozliwosc-pobrania-pliku-ze-szczegolami-zwrotu-b2YRkYbaYFK) is a PDF. Its language override applies to that download only.
+
+```csharp
+var page = await client.CustomerReturns.GetCustomerReturnsAsync(
+    updatedAtGte: "2026-12-01T00:00:00Z",
+    updatedAtLte: "2026-12-02T00:00:00Z");
+
+if (page.CustomerReturns?.FirstOrDefault() is { } item)
+{
+    var pdf = await client.CustomerReturns.DownloadCustomerReturnPdfAsync(item.Id!, "en-US");
+    await File.WriteAllBytesAsync("return.pdf", pdf);
+}
+```
+
+For an eligible claim, check `issue.CurrentState?.IsFreeReturnAvailable == true` before sending an `AddIssueMessageRequest` with `Type = AddIssueMessageRequest.AllegroFreeReturn` and your message text. This lets the buyer generate a [free Smart! return label](https://developer.allegro.pl/news/reklamacje-udostepnilismy-mozliwosc-wygenerowania-etykiety-w-ramach-allegro-smart-LR33gm89RCY).
+
+### Campaigns and buyer messages
+
+The [campaign selection endpoint](https://developer.allegro.pl/news/kampanie-udostepnilismy-endpoint-do-sprawdzania-ofert-3-grudnia-2026-dodamy-nowy-typ-eventu-w-dzienniku-zdarzen-7GeEjGM3WUY) is available for supported campaigns during their application window. Omit `meetsConditions` for all selected offers. Use `false` to investigate violations or `true` to inspect price and stock restrictions.
+
+```csharp
+var selected = await client.Badges.GetSelectedOffersAsync(campaignId, meetsConditions: false);
+foreach (var entry in selected.SelectedOffers)
+    foreach (var violation in entry.OfferConditions.Violations ?? [])
+        Console.WriteLine($"{entry.Offer.Id} {violation.Code} {violation.Message}");
+
+var events = await client.Miscellaneous.GetOfferEventsAsync(
+    type: "OFFER_CAMPAIGN_PARTICIPATION_CHANGED");
+
+var threads = await client.Messaging.Beta.GetThreadsAsync(
+    types: ["POST_PURCHASE_ISSUE"], status: "OPEN", read: false);
+```
+
+Use `threads.NextPage?.Id` as `pageId` for the next page, stopping when the cursor is absent. [Purchase issues](https://developer.allegro.pl/news/centrum-wiadomosci-wdrozylismy-problemy-z-zakupem-jako-nowy-typ-komunikacji-w-ramach-centrum-wiadomosci-Pg8gbOZBPcL) use beta messaging. Existing `client.Messaging` methods keep public.v1 and offset pagination. Earlier disputes and claims remain under `client.PostPurchaseIssues`.
+
+### Invoices, warehouses and ingredients
+
+- [Upload a PDF invoice](https://developer.allegro.pl/news/zamowienia-uproscilismy-zalaczanie-faktur-jn0aj75mxcW) in one call with `await client.Orders.UploadBillingDocumentFileAsync(orderId, pdfBytes, invoiceNumber)`. The invoice number is optional. The result contains the invoice ID.
+- For One Fulfillment, set the offer’s `Location` to `(await client.Fulfillment.GetWarehouseAsync()).Location` to use the seller’s [assigned warehouse](https://developer.allegro.pl/news/one-fulfillment-by-allegro-nowy-endpoint-do-sprawdzania-magazynu-i-zmiana-w-wystawianiu-ofert-x5e9E0GaLFW).
+- [Parse a declaration](https://developer.allegro.pl/news/wprowadzilismy-zmiany-w-zakresie-zarzadzania-informacjami-o-skladnikach-znajdujacych-sie-w-produkcie-x5ebWAPwrSO) with `await client.Products.ParseIngredientsAsync(new("5363", [new("Aqua, Glycerin")]))`. Supply the offer category and inspect warnings and errors on each product and item before using the ingredients in `ProductSet.Composition`.
+
 ## API Coverage
 
-AllegroApi implements all 267 documented Allegro REST API operations (100% coverage) through 36 specialized clients.
+The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operations. The SDK organizes its methods by the area of Allegro they serve.
 
 ### Client Organization
 
 <details>
-<summary><b>Core Commerce (22 methods)</b></summary>
+<summary><b>Core Commerce</b></summary>
 
 - **OfferManagementClient** - Create, edit, delete offers, translations, batch operations
-- **ProductClient** - Product search, details, change proposals
-- **OrderManagementClient** - Order search, details, fulfillment, customer returns
+- **ProductClient** - Product search, details, change proposals, ingredient parsing
+- **OrderManagementClient** - Order search, details, fulfillment, invoice uploads
 - **CategoryClient** - Categories, parameters, tax settings, events
 </details>
 
 <details>
-<summary><b>Fulfillment & Warehouse (17 methods)</b></summary>
+<summary><b>Fulfillment & Warehouse</b></summary>
 
-- **FulfillmentClient** - ASN management, stock, parcels, tax IDs, removal preferences
+- **FulfillmentClient** - Warehouse location, ASN management, stock, parcels, tax IDs, removal preferences
 </details>
 
 <details>
-<summary><b>Pricing & Campaigns (14 methods)</b></summary>
+<summary><b>Pricing & Campaigns</b></summary>
 
 - **PricingClient** - Fee calculations
 - **AllegroPricesClient** - Allegro Prices consent, account participation, Alle Discount campaigns, offer subsidy commands
@@ -688,7 +736,7 @@ AllegroApi implements all 267 documented Allegro REST API operations (100% cover
 </details>
 
 <details>
-<summary><b>Shipping & Logistics (20 methods)</b></summary>
+<summary><b>Shipping & Logistics</b></summary>
 
 - **ShippingClient** - Shipping rates, delivery methods
 - **ShipmentManagementClient** - Shipments, labels, protocols, pickups
@@ -696,7 +744,7 @@ AllegroApi implements all 267 documented Allegro REST API operations (100% cover
 </details>
 
 <details>
-<summary><b>After-Sales & Compliance (30 methods)</b></summary>
+<summary><b>After-Sales & Compliance</b></summary>
 
 - **AfterSalesClient** - Return policies, warranties, implied warranties
 - **CustomerReturnsClient** - Returns management
@@ -707,7 +755,7 @@ AllegroApi implements all 267 documented Allegro REST API operations (100% cover
 </details>
 
 <details>
-<summary><b>Communication (14 methods)</b></summary>
+<summary><b>Communication</b></summary>
 
 - **MessagingClient** - Buyer-seller messaging
 - **DisputesClient** - Dispute management
@@ -715,17 +763,17 @@ AllegroApi implements all 267 documented Allegro REST API operations (100% cover
 </details>
 
 <details>
-<summary><b>Marketplace Features (21 methods)</b></summary>
+<summary><b>Marketplace Features</b></summary>
 
-- **BadgesClient** - Badge campaigns and applications
+- **BadgesClient** - Badge campaigns, selected offers and applications
 - **ClassifiedsClient** - Classifieds packages
 - **ListingClient** - Public offer search
-- **SaleExtensionsClient** - Bundles, loyalty, turnover discount, additional services
+- **SaleExtensionsClient** - Bundles, loyalty, additional services
 - **AdvancedOffersClient** - Smart offers, variants, attachments
 </details>
 
 <details>
-<summary><b>Account & Quality (11 methods)</b></summary>
+<summary><b>Account & Quality</b></summary>
 
 - **AccountClient** - Profile, sales quality, Smart! classification
 - **UsersClient** - User ratings CRUD
@@ -733,7 +781,7 @@ AllegroApi implements all 267 documented Allegro REST API operations (100% cover
 </details>
 
 <details>
-<summary><b>Additional Services (16 methods)</b></summary>
+<summary><b>Additional Services</b></summary>
 
 - **ImageClient** - Image uploads
 - **SizeTablesClient** - Size tables CRUD
@@ -743,7 +791,7 @@ AllegroApi implements all 267 documented Allegro REST API operations (100% cover
 </details>
 
 <details>
-<summary><b>Financial Operations (9 methods)</b></summary>
+<summary><b>Financial Operations</b></summary>
 
 - **PaymentsClient** - Payment operations
 - **BillingClient** - Billing entries, invoices
@@ -1024,7 +1072,7 @@ The client automatically handles rate limiting:
 
 The project includes comprehensive unit tests covering API clients, HTTP communication, configuration, and exception handling.
 
-**Test Coverage:** 164 tests with 100% pass rate, covering the core API clients and the latest endpoint additions.
+The test suite includes HTTP request and response checks for the operations in [Allegro API news](#allegro-api-news).
 
 ### Running Tests
 
@@ -1068,6 +1116,10 @@ Contributions are welcome. Please follow these guidelines:
 ---
 
 ## Release Notes
+
+### Unreleased
+
+See [Allegro API news](#allegro-api-news) for the December update and [release notes](RELEASE_NOTES.md) for compatibility guidance.
 
 ### Version 2.3.0 (June 2026)
 

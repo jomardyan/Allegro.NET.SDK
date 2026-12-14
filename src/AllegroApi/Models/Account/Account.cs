@@ -7,6 +7,11 @@ namespace AllegroApi.Models.Account;
 /// </summary>
 public record AccountInfoResponse
 {
+    /// <summary>Whether the seller has accepted Allegro’s Brand Protection Conditions.</summary>
+    [JsonIgnore]
+    public bool BrandProtectionConditionsAccepted =>
+        Features?.Contains("BRAND_PROTECTION_CONDITIONS_ACCEPTED") == true;
+
     /// <summary>
     /// Account identifier.
     /// </summary>

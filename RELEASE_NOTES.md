@@ -2,6 +2,24 @@
 
 > **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
 
+## Unreleased — Allegro API news through December 14, 2026
+
+Compared with the June snapshot, the [Allegro OpenAPI specification](https://developer.allegro.pl/swagger.yaml) adds seven operations and removes three. The new snapshot contains 271 operations.
+
+- Check campaign eligibility with `Badges.GetSelectedOffersAsync` and track `OFFER_CAMPAIGN_PARTICIPATION_CHANGED` via `SellerOfferEvent.CampaignParticipation`.
+- Synchronize customer returns with `updatedAtGte` and `updatedAtLte`, download PDF forms and read [new automotive reason codes](https://developer.allegro.pl/news/zwroty-klienckie-30-listopada-2026-dodamy-nowe-powody-zwrotu-towaru-4RexjR1EAfD) through `Reason` or `ReasonDetails`.
+- Use `PostPurchaseIssues` to check Smart! free return availability and offer a label. Use `Messaging.Beta` for purchase issues, cursor pagination, participant roles and order filters. The SDK selects the media type per request.
+- Upload PDF invoices in one request. Read Allegro Ads attribution on line items and settled cash-on-delivery payments on checkout forms.
+- Get the assigned One Fulfillment warehouse, parse ingredients, set product composition and mark AI-generated images at upload time with `isAiCoCreated`.
+- Read [brand protection acceptance](https://developer.allegro.pl/news/get-me-zwracamy-informacje-o-akceptacji-warunkow-ochrony-marek-5LeK4nx6Buo), [public.v1 rating details](https://developer.allegro.pl/news/oceny-sprzedazy-wdrozylismy-zmiany-w-wersji-public-v1-aMOGEZAwWCO), [billing groups and assets](https://developer.allegro.pl/news/historia-operacji-billingowych-dodalismy-nowe-pola-m0DjaeGlXI4), [custom deposit currencies](https://developer.allegro.pl/news/get-deposit-types-dodalismy-obsluge-kaucji-o-zmiennej-wartosci-d2d8be5Mwse) and [per-carrier waybills](https://developer.allegro.pl/news/wysylam-z-allegro-29-pazdziernika-przestaniemy-zwracac-numery-przewozowe-w-obiekcie-additionalproperties-WvgDEDPAlfX).
+- Existing `ResponsiblePersons.GetResponsiblePersonAsync` and `ResponsibleProducers.DeleteResponsibleProducerAsync` now have tests against the documented GPSR routes.
+
+### Compatibility
+
+- Allegro [removed turnover discounts](https://developer.allegro.pl/news/usuwamy-zasoby-do-zarzadzania-rabatem-obrotowym-m0DoXYqY5CO) on November 2. The three SDK methods remain for compatibility and emit obsolete warnings. Remove these calls from integrations.
+- Set `ShippingRatesSet.Type` and supply `DispatchCountry` for physical shipments. Delivery settings omit the retired `customCost` field. Set `IsFulfillment` when creating a return policy. The SDK omits this field on updates.
+- The SDK writes offer quantities as `quantity.value` and image URLs as strings. Existing string accessors for rating comments, return reasons and billing types remain available alongside the structured fields.
+
 ## Version 2.3.0 (June 2026)
 
 This release closes the remaining gaps against the latest Allegro REST API specification, bringing documented endpoint coverage to 100% (267/267 operations), and fixes several incorrect endpoint paths.

@@ -469,4 +469,8 @@ public class FulfillmentClient
     }
 
     #endregion
+
+    /// <summary>Gets the seller's assigned warehouse and its offer location.</summary>
+    public Task<FulfillmentWarehouse> GetWarehouseAsync(CancellationToken cancellationToken = default) =>
+        _httpClient.GetAsync<FulfillmentWarehouse>("/fulfillment/warehouse", null, cancellationToken);
 }

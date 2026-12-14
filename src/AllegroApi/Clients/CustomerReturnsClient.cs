@@ -21,6 +21,14 @@ public class CustomerReturnsClient
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
     }
 
+    /// <summary>Preserves the original signature for compiled clients.</summary>
+    public Task<CustomerReturnResponse> GetCustomerReturnsAsync(
+        string? customerReturnId, string? orderId, string? buyerEmail, string? buyerLogin, string? status,
+        string? createdAtGte, string? createdAtLte, string? marketplaceId, int? limit, int? offset,
+        CancellationToken cancellationToken) =>
+        GetCustomerReturnsAsync(customerReturnId, orderId, buyerEmail, buyerLogin, status, createdAtGte,
+            createdAtLte, marketplaceId, limit, offset, cancellationToken, null, null);
+
     /// <summary>
     /// Gets a list of customer returns filtered by query parameters.
     /// Rate limit: 25 requests per second per user, 50 requests per second per clientId.
@@ -36,6 +44,8 @@ public class CustomerReturnsClient
     /// <param name="limit">Limit of customer returns per page (1-1000, default 100) (optional).</param>
     /// <param name="offset">Offset for pagination (default 0) (optional).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="updatedAtGte">Inclusive lower bound on the last update, in ISO 8601 format.</param>
+    /// <param name="updatedAtLte">Inclusive upper bound on the last update, in ISO 8601 format.</param>
     /// <returns>List of customer returns matching the criteria.</returns>
     public System.Threading.Tasks.Task<CustomerReturnResponse> GetCustomerReturnsAsync(
         string? customerReturnId = null,
@@ -48,7 +58,9 @@ public class CustomerReturnsClient
         string? marketplaceId = null,
         int? limit = null,
         int? offset = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? updatedAtGte = null,
+        string? updatedAtLte = null)
     {
         var queryParams = new Dictionary<string, string>();
         
@@ -66,6 +78,10 @@ public class CustomerReturnsClient
             queryParams["createdAt.gte"] = createdAtGte;
         if (!string.IsNullOrEmpty(createdAtLte))
             queryParams["createdAt.lte"] = createdAtLte;
+        if (!string.IsNullOrEmpty(updatedAtGte))
+            queryParams["updatedAt.gte"] = updatedAtGte;
+        if (!string.IsNullOrEmpty(updatedAtLte))
+            queryParams["updatedAt.lte"] = updatedAtLte;
         if (!string.IsNullOrEmpty(marketplaceId))
             queryParams["marketplaceId"] = marketplaceId;
         if (limit.HasValue)
@@ -73,10 +89,8 @@ public class CustomerReturnsClient
         if (offset.HasValue)
             queryParams["offset"] = offset.Value.ToString();
 
-        return _httpClient.GetAsync<CustomerReturnResponse>(
-            "/order/customer-returns",
-            queryParams.Count > 0 ? queryParams : null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<CustomerReturnResponse>(
+            HttpMethod.Get, "/order/customer-returns", cancellationToken, queryParams);
     }
 
     /// <summary>
@@ -90,10 +104,8 @@ public class CustomerReturnsClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(customerReturnId);
-        return _httpClient.GetAsync<CustomerReturn>(
-            $"/order/customer-returns/{customerReturnId}",
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<CustomerReturn>(
+            HttpMethod.Get, $"/order/customer-returns/{Uri.EscapeDataString(customerReturnId)}", cancellationToken);
     }
 
     /// <summary>
@@ -110,10 +122,17 @@ public class CustomerReturnsClient
     {
         ArgumentNullException.ThrowIfNull(customerReturnId);
         ArgumentNullException.ThrowIfNull(rejectionRequest);
-        return _httpClient.PostAsync<CustomerReturnRefundRejectionRequest, CustomerReturn>(
-            $"/order/customer-returns/{customerReturnId}/rejection",
-            rejectionRequest,
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<CustomerReturn>(
+            HttpMethod.Post, $"/order/customer-returns/{Uri.EscapeDataString(customerReturnId)}/rejection",
+            cancellationToken, body: new { rejection = rejectionRequest });
+    }
+
+    /// <summary>Downloads a customer return form as PDF, optionally overriding Accept-Language.</summary>
+    public Task<byte[]> DownloadCustomerReturnPdfAsync(string customerReturnId, string? language = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(customerReturnId);
+        return _httpClient.GetPdfAsync(
+            $"/order/customer-returns/{Uri.EscapeDataString(customerReturnId)}/files", language, cancellationToken);
     }
 }

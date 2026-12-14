@@ -13,6 +13,12 @@ public record ImageUploadResponse
 
 public record ImageUploadByUrlRequest
 {
+    [JsonPropertyName("isAiCoCreated")]
+    public bool? IsAiCoCreated { get; init; }
+
     [JsonPropertyName("url")]
     public string Url { get; init; } = string.Empty;
 }
+
+/// <summary>Images generated or substantially modified with AI.</summary>
+public record AiCoCreatedContent(List<Products.ImageUrl>? Images);

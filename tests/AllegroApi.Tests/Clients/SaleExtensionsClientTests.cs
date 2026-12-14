@@ -71,6 +71,7 @@ public class SaleExtensionsClientTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => new SaleExtensionsClient(null!));
     }
 
+#pragma warning disable CS0618 // Exercise the obsolete methods retained for existing SDK consumers.
     [Fact]
     public async Task GetTurnoverDiscountsAsync_ReturnsDiscountList()
     {
@@ -151,6 +152,7 @@ public class SaleExtensionsClientTests : IDisposable
             () => _client.CreateOrModifyTurnoverDiscountAsync("allegro-business-cz", null!));
     }
 
+#pragma warning restore CS0618
     [Fact]
     public async Task GetPromotionPackagesAsync_ReturnsPackages()
     {

@@ -7,6 +7,10 @@ namespace AllegroApi.Models.Messaging;
 /// </summary>
 public record MessageThreadsList
 {
+    /// <summary>Cursor for the next page of beta results, absent on the last page.</summary>
+    [JsonPropertyName("nextPage")]
+    public MessagePage? NextPage { get; init; }
+
     /// <summary>
     /// Collection of message threads.
     /// </summary>
@@ -25,6 +29,14 @@ public record MessageThreadsList
 /// </summary>
 public record MessageThread
 {
+    public bool? Read { get; init; }
+    public string? Type { get; init; }
+    public string? SubType { get; init; }
+    public string? Status { get; init; }
+    public DateTimeOffset? LastMessageDateTime { get; init; }
+    public List<Interlocutor>? Participants { get; init; }
+    public List<ThreadOrder>? Orders { get; init; }
+
     /// <summary>
     /// Thread identifier.
     /// </summary>
@@ -79,6 +91,8 @@ public record MessageThread
 /// </summary>
 public record Interlocutor
 {
+    public string? Role { get; init; }
+
     /// <summary>
     /// User identifier.
     /// </summary>
@@ -115,6 +129,14 @@ public record MessageSummary
 /// </summary>
 public record Message
 {
+    public string? Status { get; init; }
+    public string? Type { get; init; }
+    public string? Subject { get; init; }
+    public MessageReference? Thread { get; init; }
+    public MessageRelation? RelatesTo { get; init; }
+    public bool? HasAdditionalAttachments { get; init; }
+    public MessageAdditionalInformation? AdditionalInformation { get; init; }
+
     /// <summary>
     /// Message identifier.
     /// </summary>
@@ -163,6 +185,8 @@ public record Message
 /// </summary>
 public record MessageAttachment
 {
+    public string? Status { get; init; }
+
     /// <summary>
     /// Attachment identifier.
     /// </summary>
@@ -211,6 +235,10 @@ public record SendMessageRequest
 /// </summary>
 public record MessagesList
 {
+    /// <summary>Cursor for the next page of beta results, absent on the last page.</summary>
+    [JsonPropertyName("nextPage")]
+    public MessagePage? NextPage { get; init; }
+
     /// <summary>
     /// Collection of messages.
     /// </summary>
@@ -223,3 +251,15 @@ public record MessagesList
     [JsonPropertyName("count")]
     public int? Count { get; init; }
 }
+
+public record MessagePage(string Id);
+
+public record ThreadOrder(string Id, List<ThreadOrderOffer>? Offers);
+
+public record ThreadOrderOffer(string Id, int Quantity);
+
+public record MessageReference(string Id);
+
+public record MessageRelation(MessageReference? Offer, MessageOrderReference? Order);
+
+public record MessageAdditionalInformation(string? Vin);

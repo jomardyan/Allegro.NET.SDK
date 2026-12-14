@@ -37,6 +37,14 @@ public record MarketplaceReference
 
 public record ShippingRatesSet
 {
+    /// <summary>PHYSICAL or ELECTRONIC. Required when creating or updating a set.</summary>
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+
+    /// <summary>Required for PHYSICAL sets.</summary>
+    [JsonPropertyName("dispatchCountry")]
+    public string? DispatchCountry { get; init; }
+
     [JsonPropertyName("id")]
     public string? Id { get; init; }
 
@@ -52,6 +60,11 @@ public record ShippingRatesSet
 
 public record ShippingRate
 {
+    public int? MaxQuantityPerPackage { get; init; }
+    public ShippingPackageWeight? MaxPackageWeight { get; init; }
+    public ShippingPrice? FirstItemRate { get; init; }
+    public ShippingRateTime? ShippingTime { get; init; }
+
     [JsonPropertyName("id")]
     public string? Id { get; init; }
 
@@ -115,7 +128,7 @@ public record DeliverySettingsResponse
     [JsonPropertyName("joinPolicy")]
     public DeliveryJoinPolicy? JoinPolicy { get; init; }
 
-    [JsonPropertyName("customCost")]
+    [JsonIgnore]
     public DeliveryCustomCost? CustomCost { get; init; }
 
     /// <summary>
@@ -157,7 +170,7 @@ public record DeliverySettingsRequest
     /// <summary>
     /// Custom cost configuration.
     /// </summary>
-    [JsonPropertyName("customCost")]
+    [JsonIgnore]
     public DeliveryCustomCost? CustomCost { get; init; }
 }
 
@@ -217,3 +230,7 @@ public record ShippingTime
     [JsonPropertyName("to")]
     public int? To { get; init; }
 }
+
+public record ShippingPackageWeight(string Value, string Unit);
+
+public record ShippingRateTime(string From, string To);

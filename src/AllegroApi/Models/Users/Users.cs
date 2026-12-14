@@ -67,6 +67,16 @@ public record UserRatingsList
 /// </summary>
 public record UserRating
 {
+    public RatingAuthor? Buyer { get; init; }
+    public RatingOrder? Order { get; init; }
+    public bool? Recommended { get; init; }
+    public DateTimeOffset? EditedAt { get; init; }
+    public DateTimeOffset? LastChangedAt { get; init; }
+    public RatingExclusion? Exclusion { get; init; }
+    public List<RatingJustification>? Justifications { get; init; }
+    public UserRatingRemoval? Removal { get; init; }
+    public bool? FirstNegativeReviewInLast30Days { get; init; }
+
     /// <summary>
     /// Rating identifier.
     /// </summary>
@@ -77,7 +87,12 @@ public record UserRating
     /// Related order ID.
     /// </summary>
     [JsonPropertyName("orderId")]
-    public string? OrderId { get; init; }
+    public string? OrderId
+    {
+        get => Order?.Id ?? _orderId;
+        init => _orderId = value;
+    }
+    private readonly string? _orderId;
 
     /// <summary>
     /// Rating score (e.g., "POSITIVE", "NEUTRAL", "NEGATIVE").
@@ -88,14 +103,27 @@ public record UserRating
     /// <summary>
     /// Rating comment.
     /// </summary>
+    [JsonIgnore]
+    public string? Comment
+    {
+        get => CommentDetails?.Text;
+        init => CommentDetails = value == null ? null : new RatingComment(value, null);
+    }
+
     [JsonPropertyName("comment")]
-    public string? Comment { get; init; }
+    [JsonConverter(typeof(RatingCommentConverter))]
+    public RatingComment? CommentDetails { get; init; }
 
     /// <summary>
     /// Rating author information.
     /// </summary>
     [JsonPropertyName("author")]
-    public RatingAuthor? Author { get; init; }
+    public RatingAuthor? Author
+    {
+        get => Buyer ?? _author;
+        init => _author = value;
+    }
+    private readonly RatingAuthor? _author;
 
     /// <summary>
     /// Rating creation date.
@@ -145,6 +173,9 @@ public record RatingAuthor
 /// </summary>
 public record RatingAnswer
 {
+    [JsonPropertyName("language")]
+    public string? Language { get; init; }
+
     /// <summary>
     /// Answer text.
     /// </summary>
@@ -217,6 +248,9 @@ public record UserRatingRemoval
 /// </summary>
 public record UserRatingRemovalInfo
 {
+    [JsonPropertyName("language")]
+    public string? Language { get; init; }
+
     /// <summary>
     /// Date the removal request was created (ISO 8601).
     /// </summary>
@@ -234,4 +268,19 @@ public record UserRatingRemovalInfo
     /// </summary>
     [JsonPropertyName("source")]
     public string? Source { get; init; }
+}
+
+public record RatingComment(string? Text, string? Language);
+
+public record RatingOrder(string Id, List<RatingOrderOffer>? Offers);
+
+public record RatingOrderOffer(string Id, string? Title, string? Snapshot);
+
+public record RatingExclusion(string? Reason);
+
+public record RatingJustification(string Text, bool VisibleForBuyer);
+
+internal sealed class RatingCommentConverter : Common.StringOrObjectConverter<RatingComment>
+{
+    protected override RatingComment FromString(string value) => new(value, null);
 }

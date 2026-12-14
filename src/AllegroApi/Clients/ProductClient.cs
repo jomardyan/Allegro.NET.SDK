@@ -160,4 +160,19 @@ public class ProductClient
             queryParams,
             cancellationToken);
     }
+
+    /// <summary>Parses raw ingredient declarations into components and per-product diagnostics.</summary>
+    public Task<ParseIngredientsResponse> ParseIngredientsAsync(ParseIngredientsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.CategoryId);
+        if (request.Products is not { Count: > 0 })
+            throw new ArgumentException("Provide at least one product.", nameof(request));
+        if (request.Products.Count(p => p.ProductId == null) > 1)
+            throw new ArgumentException("Only one product may omit its ID.", nameof(request));
+
+        return _httpClient.PostAsync<ParseIngredientsRequest, ParseIngredientsResponse>(
+            "/ingredients/parse", request, null, cancellationToken);
+    }
 }

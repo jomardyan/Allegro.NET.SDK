@@ -37,8 +37,18 @@ public class Product
     [JsonPropertyName("parameters")]
     public List<ProductParameter> Parameters { get; set; } = new();
 
+    [JsonIgnore]
+    public string? Description
+    {
+        get => DescriptionDetails?.Sections is { } sections
+            ? string.Join("\n", sections.SelectMany(section => section.Items ?? []).Select(item => item.Content))
+            : null;
+        set => DescriptionDetails = value == null ? null : StandardizedDescription.FromText(value);
+    }
+
     [JsonPropertyName("description")]
-    public string? Description { get; set; }
+    [JsonConverter(typeof(StandardizedDescriptionConverter))]
+    public StandardizedDescription? DescriptionDetails { get; set; }
 
     [JsonPropertyName("compatibility")]
     public List<CompatibilityItem>? Compatibility { get; set; }
@@ -52,20 +62,45 @@ public class Product
     /// <summary>
     /// TecDoc specification reference.
     /// </summary>
+    [JsonIgnore]
+    public string? TecdocSpecification
+    {
+        get => TecdocDetails?.Id;
+        set => TecdocDetails = value == null ? null : new ProductTecdocSpecification(value);
+    }
+
     [JsonPropertyName("tecdocSpecification")]
-    public string? TecdocSpecification { get; set; }
+    [JsonConverter(typeof(ProductTecdocSpecificationConverter))]
+    public ProductTecdocSpecification? TecdocDetails { get; set; }
 
     /// <summary>
     /// AI co-created content indicator.
     /// </summary>
+    [JsonIgnore]
+    public bool? AiCoCreatedContent
+    {
+        get => AiContent == null ? _aiCoCreated : AiContent.Images?.Count > 0 || AiContent.Paths?.Count > 0;
+        set => _aiCoCreated = value;
+    }
+    private bool? _aiCoCreated;
+
     [JsonPropertyName("aiCoCreatedContent")]
-    public bool? AiCoCreatedContent { get; set; }
+    public ProductAiCoCreatedContent? AiContent { get; set; }
 
     /// <summary>
     /// Trusted content indicator.
     /// </summary>
+    [JsonIgnore]
+    public bool? TrustedContent
+    {
+        get => TrustedContentDetails == null ? _trustedContent
+            : TrustedContentDetails.Paths?.Count > 0 || TrustedContentDetails.ProductPaths?.Count > 0;
+        set => _trustedContent = value;
+    }
+    private bool? _trustedContent;
+
     [JsonPropertyName("trustedContent")]
-    public bool? TrustedContent { get; set; }
+    public ProductTrustedContent? TrustedContentDetails { get; set; }
 
     /// <summary>
     /// Protected brand flag.
@@ -331,6 +366,9 @@ public record ProductProposalsRequest
 /// </summary>
 public record ProductProposalsResponse
 {
+    [JsonPropertyName("aiCoCreatedContent")]
+    public ProductAiCoCreatedContent? AiCoCreatedContent { get; init; }
+
     /// <summary>
     /// Product identifier.
     /// </summary>
@@ -488,6 +526,11 @@ public class NewProductParameterDto
 /// </summary>
 public class StandardizedDescription
 {
+    internal static StandardizedDescription FromText(string text) => new()
+    {
+        Sections = [new DescriptionSection { Items = [new DescriptionItem { Type = "TEXT", Content = text }] }]
+    };
+
     /// <summary>
     /// Description sections.
     /// </summary>
@@ -553,4 +596,20 @@ public class ProductPublicationStatus
     /// </summary>
     [JsonPropertyName("status")]
     public string? Status { get; set; }
+}
+
+public record ProductAiCoCreatedContent(List<ImageUrl>? Images, List<string>? Paths);
+
+public record ProductTrustedContent(List<string>? Paths, List<string>? ProductPaths);
+
+public record ProductTecdocSpecification(string Id);
+
+internal sealed class StandardizedDescriptionConverter : Common.StringOrObjectConverter<StandardizedDescription>
+{
+    protected override StandardizedDescription FromString(string value) => StandardizedDescription.FromText(value);
+}
+
+internal sealed class ProductTecdocSpecificationConverter : Common.StringOrObjectConverter<ProductTecdocSpecification>
+{
+    protected override ProductTecdocSpecification FromString(string value) => new(value);
 }

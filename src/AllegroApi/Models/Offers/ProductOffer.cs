@@ -8,6 +8,12 @@ namespace AllegroApi.Models.Offers;
 /// </summary>
 public class SaleProductOfferRequestV1
 {
+    [JsonPropertyName("images")]
+    public List<string>? Images { get; set; }
+
+    [JsonPropertyName("aiCoCreatedContent")]
+    public Images.AiCoCreatedContent? AiCoCreatedContent { get; set; }
+
     [JsonPropertyName("productSet")]
     public List<ProductSet> ProductSet { get; set; } = new();
 
@@ -56,6 +62,9 @@ public class SaleProductOfferRequestV1
 /// </summary>
 public class SaleProductOfferPatchRequestV1
 {
+    [JsonPropertyName("aiCoCreatedContent")]
+    public Images.AiCoCreatedContent? AiCoCreatedContent { get; set; }
+
     [JsonPropertyName("category")]
     public Category? Category { get; set; }
 
@@ -65,8 +74,15 @@ public class SaleProductOfferPatchRequestV1
     [JsonPropertyName("parameters")]
     public List<Parameter>? Parameters { get; set; }
 
-    [JsonPropertyName("images")]
+    [JsonIgnore]
     public List<Image>? Images { get; set; }
+
+    [JsonPropertyName("images")]
+    public List<string>? ImageUrls
+    {
+        get => Images?.Select(image => image.Url).ToList();
+        set => Images = value?.Select(url => new Image { Url = url }).ToList();
+    }
 
     [JsonPropertyName("description")]
     public Description? Description { get; set; }
@@ -116,6 +132,12 @@ public class SaleProductOfferPatchRequestV1
 /// </summary>
 public class SaleProductOfferResponseV1
 {
+    [JsonPropertyName("productSet")]
+    public List<ProductSetResponse>? ProductSet { get; set; }
+
+    [JsonPropertyName("aiCoCreatedContent")]
+    public Images.AiCoCreatedContent? AiCoCreatedContent { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -125,11 +147,24 @@ public class SaleProductOfferResponseV1
 
 public class ProductSet
 {
+    [JsonPropertyName("composition")]
+    public ProductComposition? Composition { get; set; }
+
+    [JsonPropertyName("deposits")]
+    public List<ProductDeposit>? Deposits { get; set; }
+
     [JsonPropertyName("product")]
     public ProductIdentifier? Product { get; set; }
 
-    [JsonPropertyName("quantity")]
+    [JsonIgnore]
     public int Quantity { get; set; } = 1;
+
+    [JsonPropertyName("quantity")]
+    public ProductQuantity QuantityDetails
+    {
+        get => new(Quantity);
+        set => Quantity = value.Value;
+    }
 }
 
 public class ProductIdentifier
@@ -236,3 +271,21 @@ public class SalePartialProductOfferResponse
     [JsonPropertyName("price")]
     public Money? Price { get; set; }
 }
+
+public record ProductQuantity(int Value);
+
+public record ProductDeposit(string Id, int Quantity, ProductDepositPrice? Price = null);
+
+public record ProductDepositPrice(string Amount, string Currency);
+
+public record ProductComposition(List<CompositionComponent> Components);
+
+public record CompositionComponent(string? Name, List<Products.Ingredient> Ingredients);
+
+public record ProductSetResponse(
+    ProductIdentifier? Product,
+    ProductQuantity? Quantity,
+    ProductCompositionResponse? Composition,
+    List<ProductDeposit>? Deposits);
+
+public record ProductCompositionResponse(string? Mode, List<CompositionComponent>? Components);

@@ -19,6 +19,15 @@ public record ReturnPoliciesList
 /// </summary>
 public record ReturnPolicyResponse
 {
+    /// <summary>Applies to One Fulfillment. Can only be specified at creation.</summary>
+    public bool? IsFulfillment { get; init; }
+    public ReturnAvailability? Availability { get; init; }
+    public string? WithdrawalPeriod { get; init; }
+    public ReturnCost? ReturnCost { get; init; }
+    public ReturnAddress? Address { get; init; }
+    public ReturnContact? Contact { get; init; }
+    public ReturnOptions? Options { get; init; }
+
     /// <summary>
     /// Return policy identifier.
     /// </summary>
@@ -55,6 +64,15 @@ public record ReturnPolicyResponse
 /// </summary>
 public record ReturnPolicyRequest
 {
+    /// <summary>Applies to One Fulfillment. Can only be specified at creation.</summary>
+    public bool? IsFulfillment { get; init; }
+    public ReturnAvailability? Availability { get; init; }
+    public string? WithdrawalPeriod { get; init; }
+    public ReturnCost? ReturnCost { get; init; }
+    public ReturnAddress? Address { get; init; }
+    public ReturnContact? Contact { get; init; }
+    public ReturnOptions? Options { get; init; }
+
     /// <summary>
     /// Return policy name.
     /// </summary>
@@ -277,3 +295,20 @@ public record AfterSalesServicesAttachment
     [JsonPropertyName("url")]
     public string? Url { get; init; }
 }
+
+public record ReturnAvailability(string Range, ReturnRestriction? RestrictionCause = null);
+
+public record ReturnRestriction(string Name, string? Description);
+
+public record ReturnCost(string CoveredBy);
+
+public record ReturnAddress(string Name, string Street, string PostCode, string City, string CountryCode);
+
+public record ReturnContact(string? PhoneNumber, string? Email);
+
+public record ReturnOptions(
+    bool? CashOnDeliveryNotAllowed = null,
+    bool? FreeAccessoriesReturnRequired = null,
+    bool? RefundLoweredByReceivedDiscount = null,
+    bool? BusinessReturnAllowed = null,
+    bool? CollectBySellerOnly = null);
