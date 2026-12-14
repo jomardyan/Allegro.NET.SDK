@@ -19,6 +19,9 @@ public record GetBadgeCampaignsList
 /// </summary>
 public record BadgeCampaign
 {
+    [JsonPropertyName("stockReservationIsRequired")]
+    public bool? StockReservationIsRequired { get; init; }
+
     /// <summary>
     /// Campaign identifier (e.g., "BARGAIN", "HIT").
     /// </summary>
@@ -145,6 +148,12 @@ public record BadgeCampaignMessage
 /// </summary>
 public record BadgeCampaignApplication
 {
+    [JsonPropertyName("from")]
+    public DateTime? From { get; init; }
+
+    [JsonPropertyName("to")]
+    public DateTime? To { get; init; }
+
     /// <summary>
     /// Application type (ALWAYS, NEVER, etc.).
     /// </summary>

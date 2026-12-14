@@ -10,7 +10,7 @@ public record AdditionalEmailsResponse
     /// <summary>
     /// List of additional email addresses.
     /// </summary>
-    [JsonPropertyName("emails")]
+    [JsonPropertyName("additional-emails")]
     public List<AdditionalEmail>? Emails { get; init; }
 }
 

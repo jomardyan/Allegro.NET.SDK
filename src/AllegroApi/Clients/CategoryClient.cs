@@ -59,7 +59,7 @@ public class CategoryClient
             throw new ArgumentException("Category ID cannot be null or empty.", nameof(categoryId));
 
         return await _httpClient.GetAsync<CategoryDto>(
-            $"/sale/categories/{categoryId}",
+            $"/sale/categories/{AllegroHttpClient.PathSegment(categoryId)}",
             null,
             cancellationToken);
     }
@@ -79,7 +79,7 @@ public class CategoryClient
             throw new ArgumentException("Category ID cannot be null or empty.", nameof(categoryId));
 
         return await _httpClient.GetAsync<CategoryParameterList>(
-            $"/sale/categories/{categoryId}/parameters",
+            $"/sale/categories/{AllegroHttpClient.PathSegment(categoryId)}/parameters",
             null,
             cancellationToken);
     }
@@ -99,23 +99,16 @@ public class CategoryClient
         List<string>? types = null,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>();
+        var query = new List<KeyValuePair<string, string>>();
         if (!string.IsNullOrEmpty(from))
-            queryParams["from"] = from;
+            query.Add(new("from", from));
         if (limit.HasValue)
-            queryParams["limit"] = limit.Value.ToString();
-        if (types != null && types.Count > 0)
-        {
-            foreach (var type in types)
-            {
-                queryParams.Add("type", type);
-            }
-        }
+            query.Add(new("limit", limit.Value.ToString()));
+        if (types != null)
+            query.AddRange(types.Select(type => KeyValuePair.Create("type", type)));
 
-        return _httpClient.GetAsync<CategoryEventsResponse>(
-            "/sale/category-events",
-            queryParams.Count > 0 ? queryParams : null,
-            cancellationToken);
+        return _httpClient.SendJsonAsync<CategoryEventsResponse>(
+            HttpMethod.Get, "/sale/category-events", cancellationToken, query);
     }
 
     /// <summary>
@@ -134,20 +127,12 @@ public class CategoryClient
     {
         ArgumentNullException.ThrowIfNull(categoryId);
 
-        var queryParams = new Dictionary<string, string>
-        {
-            ["category.id"] = categoryId
-        };
+        var query = new List<KeyValuePair<string, string>> { new("category.id", categoryId) };
+        if (countryCodes != null)
+            query.AddRange(countryCodes.Select(code => KeyValuePair.Create("countryCode", code)));
 
-        if (countryCodes != null && countryCodes.Count > 0)
-        {
-            queryParams["countryCode"] = string.Join(",", countryCodes);
-        }
-
-        return _httpClient.GetAsync<CategoryTaxSettings>(
-            "/sale/tax-settings",
-            queryParams,
-            cancellationToken);
+        return _httpClient.SendJsonAsync<CategoryTaxSettings>(
+            HttpMethod.Get, "/sale/tax-settings", cancellationToken, query);
     }
 
     /// <summary>
@@ -162,7 +147,7 @@ public class CategoryClient
     {
         ArgumentNullException.ThrowIfNull(categoryId);
         return _httpClient.GetAsync<CategoryProductParameterList>(
-            $"/sale/categories/{categoryId}/product-parameters",
+            $"/sale/categories/{AllegroHttpClient.PathSegment(categoryId)}/product-parameters",
             null,
             cancellationToken);
     }

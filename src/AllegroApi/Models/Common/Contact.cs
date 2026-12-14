@@ -34,25 +34,39 @@ public record ContactResponse
     /// <summary>
     /// Phone number.
     /// </summary>
-    [JsonPropertyName("phoneNumber")]
-    public string? PhoneNumber { get; init; }
+    [JsonIgnore]
+    public string? PhoneNumber
+    {
+        get => Phones?.FirstOrDefault()?.Number;
+        init => Phones = value == null ? null : [new ContactPhone(value)];
+    }
+
+    [JsonPropertyName("phones")]
+    public List<ContactPhone>? Phones { get; init; }
 
     /// <summary>
     /// Email address.
     /// </summary>
-    [JsonPropertyName("email")]
-    public string? Email { get; init; }
+    [JsonIgnore]
+    public string? Email
+    {
+        get => Emails?.FirstOrDefault()?.Address;
+        init => Emails = value == null ? null : [new ContactEmail(value)];
+    }
+
+    [JsonPropertyName("emails")]
+    public List<ContactEmail>? Emails { get; init; }
 
     /// <summary>
     /// Company name.
     /// </summary>
-    [JsonPropertyName("companyName")]
+    [JsonIgnore]
     public string? CompanyName { get; init; }
 
     /// <summary>
     /// Contact address.
     /// </summary>
-    [JsonPropertyName("address")]
+    [JsonIgnore]
     public ContactAddress? Address { get; init; }
 }
 
@@ -70,27 +84,44 @@ public record ContactRequest
     /// <summary>
     /// Phone number.
     /// </summary>
-    [JsonPropertyName("phoneNumber")]
-    public string? PhoneNumber { get; init; }
+    [JsonIgnore]
+    public string? PhoneNumber
+    {
+        get => Phones?.FirstOrDefault()?.Number;
+        init => Phones = value == null ? null : [new ContactPhone(value)];
+    }
+
+    [JsonPropertyName("phones")]
+    public List<ContactPhone>? Phones { get; init; }
 
     /// <summary>
     /// Email address.
     /// </summary>
-    [JsonPropertyName("email")]
-    public string? Email { get; init; }
+    [JsonIgnore]
+    public string? Email
+    {
+        get => Emails?.FirstOrDefault()?.Address;
+        init => Emails = value == null ? null : [new ContactEmail(value)];
+    }
+
+    [JsonPropertyName("emails")]
+    public List<ContactEmail>? Emails { get; init; }
 
     /// <summary>
     /// Company name.
     /// </summary>
-    [JsonPropertyName("companyName")]
+    [JsonIgnore]
     public string? CompanyName { get; init; }
 
     /// <summary>
     /// Contact address.
     /// </summary>
-    [JsonPropertyName("address")]
+    [JsonIgnore]
     public ContactAddress? Address { get; init; }
 }
+
+public record ContactEmail([property: JsonPropertyName("address")] string Address);
+public record ContactPhone([property: JsonPropertyName("number")] string Number);
 
 /// <summary>
 /// Contact address information.

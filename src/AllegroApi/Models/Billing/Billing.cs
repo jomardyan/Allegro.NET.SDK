@@ -26,6 +26,10 @@ public record BillingEntriesList
 /// </summary>
 public record BillingEntry
 {
+    public BillingOffer? Offer { get; init; }
+    public BillingOrder? Order { get; init; }
+    public List<BillingAdditionalInfo>? AdditionalInfo { get; init; }
+
     /// <summary>
     /// Billing entry identifier.
     /// </summary>
@@ -68,13 +72,23 @@ public record BillingEntry
     /// Related offer ID.
     /// </summary>
     [JsonPropertyName("offerId")]
-    public string? OfferId { get; init; }
+    public string? OfferId
+    {
+        get => Offer?.Id ?? _offerId;
+        init => _offerId = value;
+    }
+    private readonly string? _offerId;
 
     /// <summary>
     /// Related order ID.
     /// </summary>
     [JsonPropertyName("orderId")]
-    public string? OrderId { get; init; }
+    public string? OrderId
+    {
+        get => Order?.Id ?? _orderId;
+        init => _orderId = value;
+    }
+    private readonly string? _orderId;
 
     /// <summary>
     /// Entry creation date.
@@ -94,6 +108,9 @@ public record BillingEntry
 /// </summary>
 public record TaxInfo
 {
+    public string? Percentage { get; init; }
+    public string? Annotation { get; init; }
+
     /// <summary>
     /// Tax rate percentage.
     /// </summary>
@@ -232,6 +249,9 @@ public record BillingTypesResponse
 /// </summary>
 public record BillingTypeInfo
 {
+    /// <summary>Localized description from the list of billing types.</summary>
+    public string? Description { get; init; }
+
     [JsonPropertyName("group")]
     public BillingTypeGroup? Group { get; init; }
 
@@ -245,7 +265,12 @@ public record BillingTypeInfo
     /// Type name.
     /// </summary>
     [JsonPropertyName("name")]
-    public string? Name { get; init; }
+    public string? Name
+    {
+        get => _name ?? Description;
+        init => _name = value;
+    }
+    private readonly string? _name;
 }
 
 public record BillingTypeGroup(string Id, string Name);
@@ -254,3 +279,9 @@ internal sealed class BillingTypeInfoConverter : Common.StringOrObjectConverter<
 {
     protected override BillingTypeInfo FromString(string value) => new() { Id = value };
 }
+
+public record BillingOffer(string Id, string? Name);
+
+public record BillingOrder(string Id);
+
+public record BillingAdditionalInfo(string Type, string Name, string Value);

@@ -2,6 +2,30 @@
 
 > **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
 
+## Unreleased
+
+### Reliability
+
+- GET, PUT and DELETE retry temporary network failures, timeouts and HTTP 500, 502, 503 and 504. POST and PATCH no longer retry those failures by default. Set `RetryNonIdempotentRequests` only when every write using the client is safe to repeat. HTTP 429 remains retryable for all methods. Both delay and date forms of `Retry-After` are supported.
+- The OAuth client shares token acquisition between concurrent callers. An old 401 cannot discard a newer token. Shutdown cancels active and waiting requests. A fixed token no longer causes a second attempt on 401.
+- SDK-created clients disable redirects. Requests carrying credentials stay on the configured API or corresponding upload origin. A caller-supplied `HttpClient` retains its base address, timeout, headers and lifetime. Disable redirects on your own primary handler, too.
+- Exceptions preserve status, code, error metadata and validation details. SDK logging omits query strings, identifiers and bodies. Successful raw responses are owned by the caller. The SDK disposes failed and internally consumed responses.
+
+### Integration changes since 2.4.0
+
+| Area | What to check when upgrading |
+| --- | --- |
+| Orders and refunds | Filter checkout forms by a single status. Send a positive `Quantity` for commission claims. Identify both order and payment for refunds, specify the reason and itemize the refund. Reuse the same `CommandId` when repeating the same refund. |
+| Product search | Use `NextPage.Id` as `PageId`. Allegro controls the page size. Legacy product `Limit` and `Offset` are ignored. |
+| Batch offers | Use `Modification` and `OfferCriteria` for a shared change. Legacy price and quantity collections must specify one common value. For different values per offer use `CreateOfferBulkModificationCommandAsync`. |
+| Campaigns and loyalty | An Alle Discount submission takes one offer and a proposed price. Withdraw by participation ID. The unfiltered loyalty helper reads the first page of each type. Use `GetLoyaltyPromotionsByTypeAsync` for more pages. |
+| Fulfillment | Supply the notice's latest `ETag` as `IfMatch` when updating a submitted notice. Pickup point lookup resolves the seller via `/me` unless you pass the seller ID. |
+| Messages and disputes | Dispute methods now use purchase issues. Declare the byte size of issue attachments and use the returned `UploadUrl` for issue and warranty uploads. Implied warranty periods in months must represent whole years. |
+| Offers and contacts | Structured translations are available through the detail properties. Contact emails and phones are arrays. Update size table cells through `Values`. `Rows` returns a snapshot. Specify a type for compatible product searches. |
+| Legacy methods | Some routes absent from the current specification now produce obsolete warnings. See the affected methods' XML documentation. For invoices, use `UploadBillingDocumentFileAsync` in place of the deprecated two-step upload. |
+
+New methods include `GetPaymentRefundsAsync`, `GetBidAsync`, `GetBadgesAsync`, `GetAssignedOfferTagsAsync` and `CreateLoyaltyPromotionAsync`.
+
 ## Version 2.4.0 (December 14, 2026) — Allegro API news
 
 Compared with the June snapshot, the [Allegro OpenAPI specification](https://developer.allegro.pl/swagger.yaml) adds seven operations and removes three. The new snapshot contains 271 operations.

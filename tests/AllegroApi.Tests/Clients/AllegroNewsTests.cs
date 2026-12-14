@@ -23,7 +23,7 @@ public class AllegroNewsTests : IDisposable
         _http = new HttpClient(_handler);
         _api = new AllegroApiClient(_http, new AllegroApiOptions
         {
-            AccessToken = "test-token", MaxRetryAttempts = 1, RetryDelayMilliseconds = 0
+            AccessToken = "test-token", MaxRetryAttempts = 1, RetryDelayMilliseconds = 0, RetryNonIdempotentRequests = true
         });
     }
 
@@ -141,7 +141,7 @@ public class AllegroNewsTests : IDisposable
         var account = await _api.Account.GetMeAsync();
         Assert.True(account.BrandProtectionConditionsAccepted);
         Assert.Contains("FUTURE_FEATURE", account.Features!);
-        Assert.Equal("en-US", _http.DefaultRequestHeaders.AcceptLanguage.Single().Value);
+        Assert.Empty(_http.DefaultRequestHeaders.AcceptLanguage);
     }
 
     [Fact]

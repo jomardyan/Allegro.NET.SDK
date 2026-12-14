@@ -1,83 +1,30 @@
-# AllegroApi Test Suite
+# Testing the Allegro .NET SDK
 
-## Overview
-
-This test suite provides comprehensive coverage for the AllegroApi library, testing all major components including API clients, HTTP communication, configuration, and exception handling.
-
-**Test Statistics:**
-- **Total Tests:** 143
-- **Passing:** 143 (100%)
-- **Test Files:** 22
-
-## Test Structure
-
-### Client Tests (`Clients/`)
-
-**OfferManagementClientTests.cs** - Offer management operations including creating, editing, searching, deleting offers, price changes, and publication status changes.
-
-**ProductClientTests.cs** - Product operations including search by EAN/phrase, product details, change proposals, and input validation.
-
-**CategoryClientTests.cs** - Category operations including main/child categories, details, parameters, and category events.
-
-**OrderManagementClientTests.cs** - Order management including search, details, events, carriers, fulfillment status updates, and invoice retrieval.
-
-### HTTP Layer Tests (`Http/`)
-
-**AllegroHttpClientTests.cs** - HTTP communication including GET/POST/PUT/DELETE operations, status code mapping (200, 201, 400, 401, 403, 404, 429, 500+), exception mapping, query parameter building, binary downloads, and Retry-After header handling.
-
-### Configuration Tests (`Configuration/`)
-
-**AllegroApiOptionsTests.cs** - Configuration validation including required fields, URL format, timeout range, and default values.
-
-### Exception Tests (`Exceptions/`)
-
-**AllegroExceptionsTests.cs** - All custom exception types: `AllegroBadRequestException`, `AllegroUnauthorizedException`, `AllegroForbiddenException`, `AllegroNotFoundException`, `AllegroConflictException`, `AllegroUnprocessableEntityException`, `AllegroRateLimitException`, `AllegroInternalServerException`, `AllegroServiceUnavailableException`, `AllegroGatewayTimeoutException`.
-
-### Main Client Tests
-
-**AllegroApiClientTests.cs** - Main client initialization, factory methods (production/sandbox), sub-client registration, and disposal pattern.
-
-## Test Patterns
-
-All tests follow the Arrange-Act-Assert (AAA) pattern:
-
-```csharp
-// Arrange - Set up test data and mocks
-var expectedResponse = new SomeResponse { Id = "test-id" };
-SetupHttpResponse(HttpStatusCode.OK, expectedResponse);
-
-// Act - Execute the method under test
-var result = await _client.GetSomethingAsync("test-id");
-
-// Assert - Verify the results
-result.Should().NotBeNull();
-result.Id.Should().Be("test-id");
-```
-
-### Mocking Strategy
-
-Tests use `Moq` to mock `HttpMessageHandler`, allowing full control over HTTP responses without external dependencies. This validates request URIs, query parameters, and response deserialization in isolation.
-
-## Running Tests
+Run the following checks from the repository root with the .NET 8 SDK. The unit and contract tests use local handlers and loopback HTTP servers. They require no Allegro credentials. Package restore and the vulnerability check need access to NuGet unless dependencies and audit data are cached.
 
 ```bash
-# Run all tests
-dotnet test
-
-# Run specific test class
-dotnet test --filter "FullyQualifiedName~ProductClientTests"
-
-# Run with coverage
-dotnet test --collect:"XPlat Code Coverage"
-
-# Run with verbose output
-dotnet test --logger "console;verbosity=detailed"
+dotnet build AllegroApi.sln -c Release -warnaserror
+dotnet test AllegroApi.sln -c Release --no-build --collect:"XPlat Code Coverage"
+dotnet test AllegroApi.sln -c Debug
+dotnet build examples/DemoApp/DemoApp.csproj -c Release -warnaserror
+python tools/check_dotnet_dependencies.py AllegroApi.sln
 ```
 
-## Dependencies
+The coverage collector writes a Cobertura XML file under the test results directory. To isolate one failure, run a filtered test such as `dotnet test -c Release --filter FullyQualifiedName~OpenApiContractTests`.
 
-- **xUnit** - Test framework
-- **Moq** - HTTP handler mocking
-- **FluentAssertions** - Readable assertions
-- **Microsoft.NET.Test.Sdk** - Test SDK
-- **coverlet.collector** - Code coverage
+## What the tests check
+
+- [OpenAPI contracts](Clients/OpenApiContractTests.cs) invoke the public clients with default and populated optional parameters. A terminal HTTP handler matches requests against the [checked-in snapshot](../../API%20DOC/swagger.yaml). The tests fail for missing current operations, undeclared routes outside the compatibility list, unknown query names, missing required filters or headers, unsupported media types and failures reading generated JSON.
+- Handwritten fixtures in `Clients/*ContractTests.cs` verify decoded values, repeated query keys, escaped IDs, multipart uploads, conditional writes, typed error responses and binary files. The fixtures are independent of SDK serialization, so an incorrectly renamed field can fail the test.
+- [Authentication tests](Authentication/AuthenticationReliabilityTests.cs) cover simultaneous grants, cancellation and shutdown, delayed 401 responses, single-use bodies, fixed tokens, DI, and redirects with loopback servers.
+- [Transport tests](Http/TransportReliabilityTests.cs) exercise timeouts, retry policy, server-directed waits, response ownership, credential boundaries, logging and concurrent public, beta and PDF requests.
+
+## Updating the API snapshot
+
+After replacing the snapshot, inspect each missing operation. Add a client method and a scenario with realistic input and expected output. Extend the test argument factory only when a new operation needs special input to reach the handler. Legacy methods absent from the snapshot do not count towards API coverage. The two deprecated invoice upload steps are superseded by `Orders.UploadBillingDocumentFileAsync`.
+
+The synthetic responses use one representative shape for a union, and use typed values when examples disagree with the schema. They can detect conversion failures but cannot prove that every field, enum or combination is handled. The tests do not verify server-side business rules, permissions, quotas, live availability of legacy methods or production throughput.
+
+## Before deploying to a seller account
+
+Use a sandbox application and a test seller with the scopes your integration needs. Verify reads and pagination against known data. For writes, create an isolated draft, update it, read it back and clean up that draft only. Check status and command IDs before resubmitting any write with an uncertain result. Test your own invoice, refund and shipment flows with sandbox orders before enabling them in production.

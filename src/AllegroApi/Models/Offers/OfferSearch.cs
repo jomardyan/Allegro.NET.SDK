@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using AllegroApi.Models.Common;
+using System.Globalization;
 
 namespace AllegroApi.Models.Offers;
 
@@ -20,6 +20,9 @@ public class OffersSearchResultDto
 
 public class OfferListingDto
 {
+    [JsonPropertyName("isFulfillment")]
+    public bool? IsFulfillment { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -76,76 +79,88 @@ public class OfferSearchParams
     public bool? FundraisingCampaignIdEmpty { get; set; }
     public string? ReturnPolicyId { get; set; }
 
-    public Dictionary<string, string> ToQueryParams()
+    public bool? IsFulfillment { get; set; }
+
+    /// <summary>Dictionary view for existing callers. Use ToQueryPairs for repeated filters.</summary>
+    public Dictionary<string, string> ToQueryParams() =>
+        ToQueryPairs().GroupBy(pair => pair.Key)
+            .ToDictionary(group => group.Key, group => string.Join(",", group.Select(pair => pair.Value)));
+
+    /// <summary>Preserves each occurrence of a multi-value filter for the query string.</summary>
+    public IEnumerable<KeyValuePair<string, string>> ToQueryPairs()
     {
-        var parameters = new Dictionary<string, string>();
-        
-        if (OfferIds != null && OfferIds.Any())
-            foreach (var id in OfferIds) parameters.Add("offer.id", id);
-        
-        if (!string.IsNullOrEmpty(Name)) 
-            parameters["name"] = Name;
-        
-        if (MinPrice.HasValue) 
-            parameters["sellingMode.price.amount.gte"] = MinPrice.Value.ToString("F2");
-        
-        if (MaxPrice.HasValue) 
-            parameters["sellingMode.price.amount.lte"] = MaxPrice.Value.ToString("F2");
-        
+
+        if (OfferIds != null)
+            foreach (var id in OfferIds)
+                yield return new("offer.id", id);
+
+        if (!string.IsNullOrEmpty(Name))
+            yield return new("name", Name);
+
+        if (MinPrice.HasValue)
+            yield return new("sellingMode.price.amount.gte", MinPrice.Value.ToString("F2", CultureInfo.InvariantCulture));
+
+        if (MaxPrice.HasValue)
+            yield return new("sellingMode.price.amount.lte", MaxPrice.Value.ToString("F2", CultureInfo.InvariantCulture));
+
         if (!string.IsNullOrEmpty(PriceAutomationRuleId))
-            parameters["sellingMode.priceAutomation.rule.id"] = PriceAutomationRuleId;
-        
+            yield return new("sellingMode.priceAutomation.rule.id", PriceAutomationRuleId);
+
         if (PriceAutomationRuleIdEmpty.HasValue)
-            parameters["sellingMode.priceAutomation.rule.id.empty"] = PriceAutomationRuleIdEmpty.Value.ToString().ToLower();
-        
-        if (PublicationStatus != null && PublicationStatus.Any())
-            foreach (var status in PublicationStatus) parameters.Add("publication.status", status);
-        
+            yield return new("sellingMode.priceAutomation.rule.id.empty", PriceAutomationRuleIdEmpty.Value.ToString().ToLowerInvariant());
+
+        if (PublicationStatus != null)
+            foreach (var status in PublicationStatus)
+                yield return new("publication.status", status);
+
         if (!string.IsNullOrEmpty(PublicationMarketplace))
-            parameters["publication.marketplace"] = PublicationMarketplace;
-        
-        if (SellingModeFormat != null && SellingModeFormat.Any())
-            foreach (var format in SellingModeFormat) parameters.Add("sellingMode.format", format);
-        
-        if (ExternalIds != null && ExternalIds.Any())
-            foreach (var id in ExternalIds) parameters.Add("external.id", id);
-        
+            yield return new("publication.marketplace", PublicationMarketplace);
+
+        if (SellingModeFormat != null)
+            foreach (var format in SellingModeFormat)
+                yield return new("sellingMode.format", format);
+
+        if (ExternalIds != null)
+            foreach (var id in ExternalIds)
+                yield return new("external.id", id);
+
         if (!string.IsNullOrEmpty(DeliveryShippingRatesId))
-            parameters["delivery.shippingRates.id"] = DeliveryShippingRatesId;
-        
+            yield return new("delivery.shippingRates.id", DeliveryShippingRatesId);
+
         if (DeliveryShippingRatesIdEmpty.HasValue)
-            parameters["delivery.shippingRates.id.empty"] = DeliveryShippingRatesIdEmpty.Value.ToString().ToLower();
-        
+            yield return new("delivery.shippingRates.id.empty", DeliveryShippingRatesIdEmpty.Value.ToString().ToLowerInvariant());
+
         if (!string.IsNullOrEmpty(Sort))
-            parameters["sort"] = Sort;
-        
+            yield return new("sort", Sort);
+
         if (Limit.HasValue)
-            parameters["limit"] = Limit.Value.ToString();
-        
+            yield return new("limit", Limit.Value.ToString());
+
         if (Offset.HasValue)
-            parameters["offset"] = Offset.Value.ToString();
-        
+            yield return new("offset", Offset.Value.ToString());
+
         if (!string.IsNullOrEmpty(CategoryId))
-            parameters["category.id"] = CategoryId;
-        
+            yield return new("category.id", CategoryId);
+
         if (ProductIdEmpty.HasValue)
-            parameters["product.id.empty"] = ProductIdEmpty.Value.ToString().ToLower();
-        
+            yield return new("product.id.empty", ProductIdEmpty.Value.ToString().ToLowerInvariant());
+
         if (ProductizationRequired.HasValue)
-            parameters["productizationRequired"] = ProductizationRequired.Value.ToString().ToLower();
-        
+            yield return new("productizationRequired", ProductizationRequired.Value.ToString().ToLowerInvariant());
+
         if (B2bBuyableOnlyByBusiness.HasValue)
-            parameters["b2b.buyableOnlyByBusiness"] = B2bBuyableOnlyByBusiness.Value.ToString().ToLower();
-        
+            yield return new("b2b.buyableOnlyByBusiness", B2bBuyableOnlyByBusiness.Value.ToString().ToLowerInvariant());
+
         if (!string.IsNullOrEmpty(FundraisingCampaignId))
-            parameters["fundraisingCampaign.id"] = FundraisingCampaignId;
-        
+            yield return new("fundraisingCampaign.id", FundraisingCampaignId);
+
         if (FundraisingCampaignIdEmpty.HasValue)
-            parameters["fundraisingCampaign.id.empty"] = FundraisingCampaignIdEmpty.Value.ToString().ToLower();
-        
+            yield return new("fundraisingCampaign.id.empty", FundraisingCampaignIdEmpty.Value.ToString().ToLowerInvariant());
+
         if (!string.IsNullOrEmpty(ReturnPolicyId))
-            parameters["afterSalesServices.returnPolicy.id"] = ReturnPolicyId;
-        
-        return parameters;
+            yield return new("afterSalesServices.returnPolicy.id", ReturnPolicyId);
+
+        if (IsFulfillment.HasValue)
+            yield return new("isFulfillment", IsFulfillment.Value.ToString().ToLowerInvariant());
     }
 }

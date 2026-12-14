@@ -14,7 +14,7 @@ public record DisputesList
     public List<Dispute>? Disputes { get; init; }
 
     /// <summary>
-    /// Total count of disputes.
+    /// Number of disputes on the returned page.
     /// </summary>
     [JsonPropertyName("count")]
     public int? Count { get; init; }
@@ -85,6 +85,9 @@ public record Dispute
 /// </summary>
 public record DisputeParty
 {
+    [JsonPropertyName("role")]
+    public string? Role { get; init; }
+
     /// <summary>
     /// User identifier.
     /// </summary>
@@ -175,6 +178,9 @@ public record DisputeAttachment
 /// </summary>
 public record SendDisputeMessageRequest
 {
+    [JsonPropertyName("attachments")]
+    public List<PostPurchaseIssues.IssueAttachmentId>? Attachments { get; init; }
+
     /// <summary>
     /// Message text content.
     /// </summary>

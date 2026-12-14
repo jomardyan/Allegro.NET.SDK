@@ -7,10 +7,22 @@ namespace AllegroApi.Models.ShipmentManagement;
 /// </summary>
 public record ShipmentCreateCommandDto
 {
+    /// <summary>Pass the suggested input from a delivery proposal, or specify shipment details manually.</summary>
+    public ShipmentCreateRequestDto? Input { get; init; }
+
+    internal ShipmentCreateRequestDto ToInput() => Input ?? new ShipmentCreateRequestDto
+    {
+        DeliveryMethodId = DeliveryServiceId,
+        ReferenceNumber = CheckoutFormId,
+        Sender = Sender?.ToAddress(),
+        Receiver = Receiver?.ToAddress(),
+        Packages = Parcels?.ConvertAll(parcel => parcel.ToPackage())
+    };
+
     /// <summary>
     /// Command identifier (UUID).
     /// </summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName("commandId")]
     public string? Id { get; init; }
 
     /// <summary>
@@ -49,6 +61,29 @@ public record ShipmentCreateCommandDto
 /// </summary>
 public record ShipmentAddressDto
 {
+    public string? Name { get; init; }
+    public string? State { get; init; }
+    public string? Point { get; init; }
+
+    internal ShipmentProposalAddressDto ToAddress()
+    {
+        var name = Name ?? $"{FirstName} {LastName}".Trim();
+        var street = string.IsNullOrEmpty(BuildingNumber) ? Street : $"{Street} {BuildingNumber}";
+        return new ShipmentProposalAddressDto
+        {
+            Name = string.IsNullOrEmpty(name) ? null : name,
+            Company = CompanyName,
+            Phone = PhoneNumber,
+            Street = string.IsNullOrEmpty(ApartmentNumber) ? street : $"{street}/{ApartmentNumber}",
+            City = City,
+            PostalCode = PostalCode,
+            CountryCode = CountryCode,
+            Email = Email,
+            Point = Point,
+            State = State
+        };
+    }
+
     /// <summary>
     /// First name.
     /// </summary>
@@ -64,13 +99,13 @@ public record ShipmentAddressDto
     /// <summary>
     /// Company name (optional).
     /// </summary>
-    [JsonPropertyName("companyName")]
+    [JsonPropertyName("company")]
     public string? CompanyName { get; init; }
 
     /// <summary>
     /// Phone number.
     /// </summary>
-    [JsonPropertyName("phoneNumber")]
+    [JsonPropertyName("phone")]
     public string? PhoneNumber { get; init; }
 
     /// <summary>
@@ -121,6 +156,15 @@ public record ShipmentAddressDto
 /// </summary>
 public record ParcelDto
 {
+    internal PackageRequestDto ToPackage() => new()
+    {
+        Type = "PACKAGE",
+        Length = Dimensions?.Length == null ? null : new DimensionValue { Value = Dimensions.Length, Unit = "CENTIMETER" },
+        Width = Dimensions?.Width == null ? null : new DimensionValue { Value = Dimensions.Width, Unit = "CENTIMETER" },
+        Height = Dimensions?.Height == null ? null : new DimensionValue { Value = Dimensions.Height, Unit = "CENTIMETER" },
+        Weight = Weight == null ? null : new WeightValue { Value = Weight, Unit = "KILOGRAMS" }
+    };
+
     /// <summary>
     /// Parcel weight in kilograms.
     /// </summary>
@@ -166,11 +210,11 @@ public record CreateShipmentCommandStatusDto
     /// <summary>
     /// Command identifier.
     /// </summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName("commandId")]
     public string? Id { get; init; }
 
     /// <summary>
-    /// Command status (e.g., "PENDING", "SUCCESS", "FAILED").
+    /// Command status (e.g., "IN_PROGRESS", "SUCCESS", "ERROR").
     /// </summary>
     [JsonPropertyName("status")]
     public string? Status { get; init; }
@@ -182,7 +226,7 @@ public record CreateShipmentCommandStatusDto
     public string? ShipmentId { get; init; }
 
     /// <summary>
-    /// Error details (if status is FAILED).
+    /// Error details (if status is ERROR).
     /// </summary>
     [JsonPropertyName("errors")]
     public List<ErrorDto>? Errors { get; init; }
@@ -193,6 +237,9 @@ public record CreateShipmentCommandStatusDto
 /// </summary>
 public record ErrorDto
 {
+    public string? Details { get; init; }
+    public string? UserMessage { get; init; }
+
     /// <summary>
     /// Error code.
     /// </summary>

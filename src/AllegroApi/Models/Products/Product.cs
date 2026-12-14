@@ -7,6 +7,9 @@ namespace AllegroApi.Models.Products;
 /// </summary>
 public class ProductsSearchResult
 {
+    [JsonPropertyName("nextPage")]
+    public ProductSearchPage? NextPage { get; set; }
+
     [JsonPropertyName("products")]
     public List<Product> Products { get; set; } = new();
 
@@ -136,8 +139,17 @@ public class ProductImage
     public string Url { get; set; } = string.Empty;
 }
 
+public record ProductParameterRange(string? From, string? To);
+
+public record ProductParameterOptions(bool? IdentifiesProduct);
+
 public class ProductParameter
 {
+    public ProductParameterRange? RangeValue { get; set; }
+    public List<string>? ValuesLabels { get; set; }
+    public string? Unit { get; set; }
+    public ProductParameterOptions? Options { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -168,36 +180,37 @@ public class ProductSearchParams
     public string? Ean { get; set; }
     public string? Phrase { get; set; }
     public string? Mode { get; set; } // "GTIN", "MPN"
+    public string? PageId { get; set; }
     public string? Language { get; set; }
     public string? CategoryId { get; set; }
+    /// <summary>Legacy property. Allegro selects the page size.</summary>
     public int? Limit { get; set; }
+    /// <summary>Legacy property. Set PageId to NextPage.Id for subsequent pages.</summary>
     public int? Offset { get; set; }
 
     public Dictionary<string, string> ToQueryParams()
     {
         var parameters = new Dictionary<string, string>();
         
-        if (!string.IsNullOrEmpty(Ean))
-            parameters["ean"] = Ean;
-        
-        if (!string.IsNullOrEmpty(Phrase))
-            parameters["phrase"] = Phrase;
-        
-        if (!string.IsNullOrEmpty(Mode))
-            parameters["mode"] = Mode;
-        
+        if (!string.IsNullOrWhiteSpace(Ean))
+        {
+            parameters["phrase"] = Ean;
+            parameters["mode"] = "GTIN";
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(Phrase))
+                parameters["phrase"] = Phrase;
+            if (!string.IsNullOrEmpty(Mode))
+                parameters["mode"] = Mode;
+        }
         if (!string.IsNullOrEmpty(Language))
             parameters["language"] = Language;
-        
         if (!string.IsNullOrEmpty(CategoryId))
             parameters["category.id"] = CategoryId;
-        
-        if (Limit.HasValue)
-            parameters["limit"] = Limit.Value.ToString();
-        
-        if (Offset.HasValue)
-            parameters["offset"] = Offset.Value.ToString();
-        
+        if (!string.IsNullOrEmpty(PageId))
+            parameters["page.id"] = PageId;
+
         return parameters;
     }
 }
@@ -207,6 +220,11 @@ public class ProductSearchParams
 /// </summary>
 public record ProductChangeProposalRequest
 {
+    public ProductCategory? Category { get; init; }
+    public string? Language { get; init; }
+    public bool? NotifyViaEmailAfterVerification { get; init; }
+    public string? Note { get; init; }
+
     /// <summary>
     /// Product name.
     /// </summary>
@@ -237,6 +255,14 @@ public record ProductChangeProposalRequest
 /// </summary>
 public record ProductChangeProposalDto
 {
+    public ProductFieldProposal? Name { get; init; }
+    public ProductFieldProposal? Category { get; init; }
+    public List<ProductFieldProposal>? Images { get; init; }
+    public List<ProductParameterProposal>? Parameters { get; init; }
+    public string? Note { get; init; }
+    public string? Language { get; init; }
+    public bool? NotifyViaEmailAfterVerification { get; init; }
+
     /// <summary>
     /// Proposal identifier.
     /// </summary>
@@ -613,3 +639,9 @@ internal sealed class ProductTecdocSpecificationConverter : Common.StringOrObjec
 {
     protected override ProductTecdocSpecification FromString(string value) => new(value);
 }
+
+public record ProductSearchPage(string Id);
+
+public record ProductFieldProposal(string? Current, string? Proposal, string? Reason, string? ResolutionType);
+
+public record ProductParameterProposal(string Id, List<ProductFieldProposal>? Values);

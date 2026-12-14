@@ -105,7 +105,7 @@ public class CustomerReturnsClient
     {
         ArgumentNullException.ThrowIfNull(customerReturnId);
         return _httpClient.SendBetaAsync<CustomerReturn>(
-            HttpMethod.Get, $"/order/customer-returns/{Uri.EscapeDataString(customerReturnId)}", cancellationToken);
+            HttpMethod.Get, $"/order/customer-returns/{AllegroHttpClient.PathSegment(customerReturnId)}", cancellationToken);
     }
 
     /// <summary>
@@ -123,7 +123,7 @@ public class CustomerReturnsClient
         ArgumentNullException.ThrowIfNull(customerReturnId);
         ArgumentNullException.ThrowIfNull(rejectionRequest);
         return _httpClient.SendBetaAsync<CustomerReturn>(
-            HttpMethod.Post, $"/order/customer-returns/{Uri.EscapeDataString(customerReturnId)}/rejection",
+            HttpMethod.Post, $"/order/customer-returns/{AllegroHttpClient.PathSegment(customerReturnId)}/rejection",
             cancellationToken, body: new { rejection = rejectionRequest });
     }
 
@@ -133,6 +133,6 @@ public class CustomerReturnsClient
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(customerReturnId);
         return _httpClient.GetPdfAsync(
-            $"/order/customer-returns/{Uri.EscapeDataString(customerReturnId)}/files", language, cancellationToken);
+            $"/order/customer-returns/{AllegroHttpClient.PathSegment(customerReturnId)}/files", language, cancellationToken);
     }
 }

@@ -26,11 +26,20 @@ public class AllegroApiOptions
     /// </summary>
     public string? ClientSecret { get; set; }
 
+    private string? _tokenEndpoint;
+
     /// <summary>
-    /// OAuth2 token endpoint (default: https://allegro.pl/auth/oauth/token)
-    /// For sandbox: https://allegro.pl.allegrosandbox.pl/auth/oauth/token
+    /// OAuth2 token endpoint. Defaults to the sandbox endpoint for the sandbox API
+    /// and the production endpoint otherwise. An explicit override takes precedence.
     /// </summary>
-    public string TokenEndpoint { get; set; } = "https://allegro.pl/auth/oauth/token";
+    public string TokenEndpoint
+    {
+        get => _tokenEndpoint ?? (Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri)
+            && uri.Host.Equals("api.allegro.pl.allegrosandbox.pl", StringComparison.OrdinalIgnoreCase)
+                ? "https://allegro.pl.allegrosandbox.pl/auth/oauth/token"
+                : "https://allegro.pl/auth/oauth/token");
+        set => _tokenEndpoint = value;
+    }
 
     /// <summary>
     /// Request timeout in seconds (default: 100)
@@ -41,6 +50,10 @@ public class AllegroApiOptions
     /// Maximum number of retry attempts for failed requests (default: 3)
     /// </summary>
     public int MaxRetryAttempts { get; set; } = 3;
+
+    /// <summary>Allow replay of POST and PATCH after a transport failure or transient server error.
+    /// Enable only for operations that can safely be repeated. Defaults to false.</summary>
+    public bool RetryNonIdempotentRequests { get; set; }
 
     /// <summary>
     /// Delay between retry attempts in milliseconds (default: 1000)
@@ -89,18 +102,21 @@ public class AllegroApiOptions
     /// </summary>
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(BaseUrl))
-            throw new ArgumentException("BaseUrl is required", nameof(BaseUrl));
+        if (!IsHttpEndpoint(BaseUrl))
+            throw new ArgumentException("BaseUrl must be an absolute HTTP or HTTPS URL.", nameof(BaseUrl));
 
-        if (string.IsNullOrWhiteSpace(AccessToken) && 
-            (string.IsNullOrWhiteSpace(ClientId) || string.IsNullOrWhiteSpace(ClientSecret)))
+        if (string.IsNullOrWhiteSpace(AccessToken))
         {
-            throw new ArgumentException(
-                "Either AccessToken or both ClientId and ClientSecret must be provided");
+            if (string.IsNullOrWhiteSpace(ClientId) || string.IsNullOrWhiteSpace(ClientSecret))
+                throw new ArgumentException(
+                    "Either AccessToken or both ClientId and ClientSecret must be provided");
+
+            if (!IsHttpEndpoint(TokenEndpoint))
+                throw new ArgumentException("TokenEndpoint must be an absolute HTTP or HTTPS URL.", nameof(TokenEndpoint));
         }
 
-        if (TimeoutSeconds <= 0)
-            throw new ArgumentException("TimeoutSeconds must be greater than 0", nameof(TimeoutSeconds));
+        if (TimeoutSeconds <= 0 || TimeoutSeconds > int.MaxValue / 1000)
+            throw new ArgumentException("TimeoutSeconds must be positive and within the HttpClient timeout range.", nameof(TimeoutSeconds));
 
         if (MaxRetryAttempts < 0)
             throw new ArgumentException("MaxRetryAttempts must be non-negative", nameof(MaxRetryAttempts));
@@ -108,6 +124,10 @@ public class AllegroApiOptions
         if (RetryDelayMilliseconds < 0)
             throw new ArgumentException("RetryDelayMilliseconds must be non-negative", nameof(RetryDelayMilliseconds));
     }
+
+    private static bool IsHttpEndpoint(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
 }
 
 /// <summary>
@@ -141,6 +161,7 @@ public static class AllegroApiOptionsExtensions
         this AllegroApiOptions options, 
         AllegroEnvironment environment)
     {
+        ArgumentNullException.ThrowIfNull(options);
         switch (environment)
         {
             case AllegroEnvironment.Production:
@@ -151,6 +172,8 @@ public static class AllegroApiOptionsExtensions
                 options.BaseUrl = "https://api.allegro.pl.allegrosandbox.pl";
                 options.TokenEndpoint = "https://allegro.pl.allegrosandbox.pl/auth/oauth/token";
                 break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(environment), environment, "Unknown Allegro environment.");
         }
         return options;
     }

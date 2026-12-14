@@ -42,7 +42,8 @@ public class AccountClient
     }
 
     /// <summary>
-    /// Gets the current user's account settings.
+    /// Legacy method for <c>/account/settings</c>, which is absent from the current Allegro REST API specification.
+    /// Use GetAccountInfoAsync for account information.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Account settings.</returns>

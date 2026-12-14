@@ -45,7 +45,7 @@ public class AdditionalEmailsClient
     {
         ArgumentNullException.ThrowIfNull(emailId);
         return _httpClient.GetAsync<AdditionalEmail>(
-            $"/account/additional-emails/{emailId}",
+            $"/account/additional-emails/{AllegroHttpClient.PathSegment(emailId)}",
             null,
             cancellationToken);
     }
@@ -80,7 +80,7 @@ public class AdditionalEmailsClient
     {
         ArgumentNullException.ThrowIfNull(emailId);
         return _httpClient.DeleteAsync(
-            $"/account/additional-emails/{emailId}",
+            $"/account/additional-emails/{AllegroHttpClient.PathSegment(emailId)}",
             null,
             cancellationToken);
     }

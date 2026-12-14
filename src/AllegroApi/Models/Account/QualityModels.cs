@@ -92,6 +92,12 @@ public record SalesQualityMetric
 /// </summary>
 public record SmartSellerClassificationReport
 {
+    [JsonPropertyName("classification")]
+    public SmartSellerClassification? Classification { get; init; }
+
+    [JsonPropertyName("excludedDeliveryMethods")]
+    public List<SmartDeliveryMethod>? ExcludedDeliveryMethods { get; init; }
+
     /// <summary>
     /// Marketplace identifier (e.g., "allegro-pl").
     /// </summary>
@@ -101,14 +107,22 @@ public record SmartSellerClassificationReport
     /// <summary>
     /// Whether the seller is classified as Smart! seller.
     /// </summary>
-    [JsonPropertyName("smart")]
-    public bool Smart { get; init; }
+    [JsonIgnore]
+    public bool Smart
+    {
+        get => Classification?.Fulfilled == true;
+        init => Classification = new SmartSellerClassification(value, Classification?.LastChanged);
+    }
 
     /// <summary>
     /// Date when the current Smart! status began (if applicable).
     /// </summary>
-    [JsonPropertyName("smartSince")]
-    public string? SmartSince { get; init; }
+    [JsonIgnore]
+    public string? SmartSince
+    {
+        get => Smart ? Classification?.LastChanged : null;
+        init => Classification = new SmartSellerClassification(Smart, value);
+    }
 
     /// <summary>
     /// Date when the Smart! status will end (if applicable).
@@ -119,7 +133,7 @@ public record SmartSellerClassificationReport
     /// <summary>
     /// List of criteria evaluated for Smart! classification.
     /// </summary>
-    [JsonPropertyName("criteria")]
+    [JsonPropertyName("conditions")]
     public List<SmartCriterion>? Criteria { get; init; }
 }
 
@@ -128,6 +142,10 @@ public record SmartSellerClassificationReport
 /// </summary>
 public record SmartCriterion
 {
+    public decimal? Value { get; init; }
+    public decimal? Threshold { get; init; }
+    public bool Required { get; init; }
+
     /// <summary>
     /// Criterion identifier code.
     /// </summary>
@@ -143,7 +161,7 @@ public record SmartCriterion
     /// <summary>
     /// Whether the criterion is met.
     /// </summary>
-    [JsonPropertyName("met")]
+    [JsonPropertyName("fulfilled")]
     public bool Met { get; init; }
 
     /// <summary>
@@ -152,3 +170,7 @@ public record SmartCriterion
     [JsonPropertyName("description")]
     public string? Description { get; init; }
 }
+
+public record SmartSellerClassification(bool Fulfilled, string? LastChanged);
+
+public record SmartDeliveryMethod(string Id);

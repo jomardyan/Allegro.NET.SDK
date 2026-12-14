@@ -45,6 +45,37 @@ public class BadgesClient
     }
 
     /// <summary>
+    /// Gets badges assigned to the authenticated seller's offers on one marketplace.
+    /// </summary>
+    /// <param name="marketplaceId">Required marketplace ID, for example allegro-pl.</param>
+    /// <param name="offerId">Optional offer ID.</param>
+    /// <param name="offset">Number of badges to skip.</param>
+    /// <param name="limit">Page size, from 1 to 1000. Allegro defaults to 50.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<BadgesList> GetBadgesAsync(
+        string marketplaceId,
+        string? offerId = null,
+        int? offset = null,
+        int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(marketplaceId);
+        if (offset is < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
+
+        var query = new Dictionary<string, string> { ["marketplace.id"] = marketplaceId };
+        if (offerId != null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(offerId);
+            query["offer.id"] = offerId;
+        }
+        if (offset.HasValue) query["offset"] = offset.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (limit.HasValue) query["limit"] = limit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        return _httpClient.GetAsync<BadgesList>("/sale/badges", query, cancellationToken);
+    }
+
+    /// <summary>
     /// Creates a new badge application to add a badge to an offer.
     /// Required for DISCOUNT and SOURCING campaign types: prices with bargain amount.
     /// </summary>
@@ -80,7 +111,7 @@ public class BadgesClient
         ArgumentNullException.ThrowIfNull(applicationId);
 
         return _httpClient.GetAsync<BadgeApplication>(
-            $"/sale/badge-applications/{applicationId}",
+            $"/sale/badge-applications/{AllegroHttpClient.PathSegment(applicationId)}",
             null,
             cancellationToken);
     }
@@ -143,7 +174,7 @@ public class BadgesClient
         ArgumentNullException.ThrowIfNull(operationId);
 
         return _httpClient.GetAsync<BadgeOperation>(
-            $"/sale/badge-operations/{operationId}",
+            $"/sale/badge-operations/{AllegroHttpClient.PathSegment(operationId)}",
             null,
             cancellationToken);
     }
@@ -169,7 +200,7 @@ public class BadgesClient
         ArgumentNullException.ThrowIfNull(request);
 
         var response = await _httpClient.PatchAsync<BadgePatchRequest, BadgePatchResponse>(
-            $"/sale/badges/offers/{offerId}/campaigns/{campaignId}",
+            $"/sale/badges/offers/{AllegroHttpClient.PathSegment(offerId)}/campaigns/{AllegroHttpClient.PathSegment(campaignId)}",
             request,
             null,
             cancellationToken);
@@ -197,6 +228,6 @@ public class BadgesClient
             query["limit"] = limit.Value.ToString();
 
         return _httpClient.GetAsync<SelectedOffersResponse>(
-            $"/sale/badge-campaigns/{Uri.EscapeDataString(campaignId)}/selected-offers", query, cancellationToken);
+            $"/sale/badge-campaigns/{AllegroHttpClient.PathSegment(campaignId)}/selected-offers", query, cancellationToken);
     }
 }

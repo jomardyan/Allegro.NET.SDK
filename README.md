@@ -37,7 +37,7 @@ A modern .NET client library for integrating with the Allegro marketplace API. T
 
 The SDK groups Allegro operations into 36 specialized clients.
 
-- **Listing Management** - Create, update, and manage product offers with full support for variants, translations, and attachments
+- **Listing Management** - Create, update, and manage product offers with translations and attachments
 - **Order Processing** - Handle orders from receipt through fulfillment, including invoicing and returns
 - **Fulfillment Integration** - Complete support for Allegro Fulfillment with ASN management and inventory tracking
 - **Category System** - Navigate the category tree and manage product parameters
@@ -48,12 +48,12 @@ The SDK groups Allegro operations into 36 specialized clients.
 - **Marketplace Tools** - Manage badges, classifieds, and loyalty programs
 - **Compliance** - EU GPSR support for responsible persons and producers
 
-### Built for Production
+### Reliability and diagnostics
 
-- **Strongly Typed** - Full IntelliSense support with comprehensive XML documentation
+- **Strongly Typed** - Typed models and XML documentation for client methods
 - **Modern Async** - All API calls use async/await patterns with cancellation token support
 - **Resilient** - Automatic retries with exponential backoff and intelligent rate limit handling
-- **Well Tested** - Over 200 tests cover SDK behavior
+- **Well Tested** - Tests exercise the checked-in OpenAPI routes, authentication, retries and data contracts
 - **Multiple Environments** - Seamless switching between production and sandbox
 - **Error Handling** - Detailed exception types make debugging straightforward
 
@@ -86,12 +86,13 @@ dotnet add package AllegroApi
 
 ```csharp
 using AllegroApi;
+using AllegroApi.Configuration;
 
 // Production environment
-var client = AllegroApiClient.CreateProduction("your-access-token");
+using var client = AllegroApiClient.CreateProduction("your-access-token");
 
 // Sandbox environment (for testing)
-var sandboxClient = AllegroApiClient.CreateSandbox("your-sandbox-token");
+using var sandboxClient = AllegroApiClient.CreateSandbox("your-sandbox-token");
 
 // Custom configuration
 var options = new AllegroApiOptions
@@ -102,28 +103,31 @@ var options = new AllegroApiOptions
     MaxRetryAttempts = 3,
     EnableLogging = true
 };
-var customClient = new AllegroApiClient(options);
+using var customClient = new AllegroApiClient(options);
 ```
 
 ### Dependency Injection (recommended for ASP.NET Core / hosts)
 
 ```csharp
-// Registers AllegroApiClient as a typed client backed by IHttpClientFactory.
-services.AddAllegroApi(options =>
-{
-    options.AccessToken = "your-access-token";
-    // …or use the client-credentials grant (auto-acquired & refreshed):
-    // options.ClientId = "your-client-id";
-    // options.ClientSecret = "your-client-secret";
-});
+using AllegroApi;
+using Microsoft.Extensions.DependencyInjection;
 
-// Then inject AllegroApiClient anywhere:
-public class MyService(AllegroApiClient allegro) { /* ... */ }
+var services = new ServiceCollection();
+services.AddAllegroApi(options => options.AccessToken = "your-access-token");
+services.AddTransient<MyService>();
+
+public class MyService(AllegroApiClient allegro)
+{
+    public AllegroApiClient Client { get; } = allegro;
+}
 ```
 
 ### OAuth2 client credentials (application access)
 
 ```csharp
+using AllegroApi;
+using AllegroApi.Configuration;
+
 // No pre-acquired token needed — the SDK obtains and refreshes one automatically.
 var options = new AllegroApiOptions
 {
@@ -136,24 +140,19 @@ using var client = new AllegroApiClient(options);
 ### Basic Operations
 
 ```csharp
-// Get categories
+using AllegroApi;
+using AllegroApi.Models.Orders;
+using AllegroApi.Models.Products;
+
+// Use a seller access token with permission to read orders.
+using var client = AllegroApiClient.CreateSandbox("your-sandbox-access-token");
 var categories = await client.Categories.GetCategoriesAsync();
-
-// Search products
-var products = await client.Products.SearchProductsByPhraseAsync("laptop");
-
-// Create an offer
-var offer = await client.Offers.CreateProductOfferAsync(offerRequest);
-
-// Get orders
-var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams 
-{ 
-    Status = "READY_FOR_PROCESSING" 
+var products = await client.Products.SearchProductsAsync(new ProductSearchParams { Phrase = "laptop" });
+var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams
+{
+    Status = ["READY_FOR_PROCESSING"]
 });
-
-// Upload image
-var imageUrl = "https://example.com/product.jpg";
-var image = await client.Images.UploadImageFromUrlAsync(imageUrl);
+Console.WriteLine($"Ready orders: {orders.TotalCount}");
 ```
 
 ---
@@ -166,13 +165,14 @@ AllegroApi includes complete support for Allegro's sandbox environment, letting 
 
 ```csharp
 using AllegroApi;
+using AllegroApi.Models.Products;
 
 // Create sandbox client
-var sandboxClient = AllegroApiClient.CreateSandbox("your-sandbox-access-token");
+using var sandboxClient = AllegroApiClient.CreateSandbox("your-sandbox-access-token");
 
-// Use exactly like production - all 36 clients available
+// Use the same methods as in production
 var categories = await sandboxClient.Categories.GetCategoriesAsync();
-var products = await sandboxClient.Products.SearchProductsByPhraseAsync("test");
+var products = await sandboxClient.Products.SearchProductsAsync(new ProductSearchParams { Phrase = "test" });
 ```
 
 ### Environment Comparison
@@ -199,53 +199,48 @@ var products = await sandboxClient.Products.SearchProductsByPhraseAsync("test");
    **Option A: Using OAuth2 Authorization Code Flow (Recommended)**
    
    ```csharp
-   // Step 1: Generate authorization URL
+   using System.Text;
+
    var clientId = "your-sandbox-client-id";
+   var clientSecret = Environment.GetEnvironmentVariable("ALLEGRO_SANDBOX_CLIENT_SECRET");
+   ArgumentException.ThrowIfNullOrWhiteSpace(clientSecret);
    var redirectUri = "http://localhost:5000/callback";
-   var authUrl = $"https://allegro.pl.allegrosandbox.pl/auth/oauth/authorize?" +
-                 $"response_type=code&client_id={clientId}&redirect_uri={redirectUri}";
-   
-   // Step 2: User visits authUrl and authorizes
-   // Step 3: Exchange authorization code for access token
+   var state = Guid.NewGuid().ToString("N");
+   var authUrl = "https://allegro.pl.allegrosandbox.pl/auth/oauth/authorize?" +
+       $"response_type=code&client_id={Uri.EscapeDataString(clientId)}" +
+       $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&state={state}";
+
+   // Save state in the session and direct the user to authUrl.
+   // In the callback, verify state before exchanging the authorization code.
    using var httpClient = new HttpClient();
-   var tokenRequest = new FormUrlEncodedContent(new[]
+   using var tokenRequest = new FormUrlEncodedContent(new Dictionary<string, string>
    {
-       new KeyValuePair<string, string>("grant_type", "authorization_code"),
-       new KeyValuePair<string, string>("code", "authorization-code-from-callback"),
-       new KeyValuePair<string, string>("redirect_uri", redirectUri)
+       ["grant_type"] = "authorization_code",
+       ["code"] = "authorization-code-from-callback",
+       ["redirect_uri"] = redirectUri
    });
-   
-   var credentials = Convert.ToBase64String(
-       Encoding.UTF8.GetBytes($"{clientId}:{clientSecret}"));
-   httpClient.DefaultRequestHeaders.Authorization = 
-       new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", credentials);
-   
-   var response = await httpClient.PostAsync(
-       "https://allegro.pl.allegrosandbox.pl/auth/oauth/token", 
-       tokenRequest);
+   var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{clientId}:{clientSecret}"));
+   httpClient.DefaultRequestHeaders.Authorization = new("Basic", credentials);
+   using var response = await httpClient.PostAsync(
+       "https://allegro.pl.allegrosandbox.pl/auth/oauth/token", tokenRequest);
+   response.EnsureSuccessStatusCode();
    var tokenResponse = await response.Content.ReadAsStringAsync();
-   // Parse JSON to get access_token and refresh_token
+   // Parse access_token and refresh_token and store them securely.
    ```
    
-   **Option B: Using Client Credentials Flow (For Testing)**
-   
+   **Option B: Client credentials for application endpoints**
+
    ```csharp
-   using var httpClient = new HttpClient();
-   var tokenRequest = new FormUrlEncodedContent(new[]
+   using AllegroApi;
+   using AllegroApi.Configuration;
+
+   var options = new AllegroApiOptions
    {
-       new KeyValuePair<string, string>("grant_type", "client_credentials")
-   });
-   
-   var credentials = Convert.ToBase64String(
-       Encoding.UTF8.GetBytes($"{clientId}:{clientSecret}"));
-   httpClient.DefaultRequestHeaders.Authorization = 
-       new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", credentials);
-   
-   var response = await httpClient.PostAsync(
-       "https://allegro.pl.allegrosandbox.pl/auth/oauth/token", 
-       tokenRequest);
-   var tokenResponse = await response.Content.ReadAsStringAsync();
-   // Parse JSON to get access_token
+       ClientId = "your-sandbox-client-id",
+       ClientSecret = "your-sandbox-client-secret"
+   }.ForEnvironment(AllegroEnvironment.Sandbox);
+   using var client = new AllegroApiClient(options);
+   var categories = await client.Categories.GetCategoriesAsync();
    ```
 
 ### Configuration Options
@@ -253,16 +248,19 @@ var products = await sandboxClient.Products.SearchProductsByPhraseAsync("test");
 #### Method 1: Factory Methods (Recommended)
 
 ```csharp
+using AllegroApi;
+
 // Production
-var prodClient = AllegroApiClient.CreateProduction("prod-token");
+using var prodClient = AllegroApiClient.CreateProduction("prod-token");
 
 // Sandbox
-var sandboxClient = AllegroApiClient.CreateSandbox("sandbox-token");
+using var sandboxClient = AllegroApiClient.CreateSandbox("sandbox-token");
 ```
 
 #### Method 2: Manual Configuration
 
 ```csharp
+using AllegroApi;
 using AllegroApi.Configuration;
 
 var sandboxOptions = new AllegroApiOptions
@@ -274,12 +272,15 @@ var sandboxOptions = new AllegroApiOptions
     AcceptLanguage = "en-US"
 }.ForEnvironment(AllegroEnvironment.Sandbox);
 
-var client = new AllegroApiClient(sandboxOptions);
+using var client = new AllegroApiClient(sandboxOptions);
 ```
 
 #### Method 3: Custom URLs
 
 ```csharp
+using AllegroApi;
+using AllegroApi.Configuration;
+
 var customOptions = new AllegroApiOptions
 {
     AccessToken = "your-token",
@@ -287,7 +288,7 @@ var customOptions = new AllegroApiOptions
     TokenEndpoint = "https://allegro.pl.allegrosandbox.pl/auth/oauth/token"
 };
 
-var client = new AllegroApiClient(customOptions);
+using var client = new AllegroApiClient(customOptions);
 ```
 
 ### Testing Best Practices
@@ -295,6 +296,10 @@ var client = new AllegroApiClient(customOptions);
 #### 1. Environment-Specific Configuration
 
 ```csharp
+using AllegroApi;
+
+using var client = AllegroClientFactory.Create(useSandbox: true);
+
 public class AllegroClientFactory
 {
     public static AllegroApiClient Create(bool useSandbox = false)
@@ -303,14 +308,12 @@ public class AllegroClientFactory
             ? Environment.GetEnvironmentVariable("ALLEGRO_SANDBOX_TOKEN")
             : Environment.GetEnvironmentVariable("ALLEGRO_PRODUCTION_TOKEN");
         
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
         return useSandbox 
             ? AllegroApiClient.CreateSandbox(token)
             : AllegroApiClient.CreateProduction(token);
     }
 }
-
-// Usage
-var client = AllegroClientFactory.Create(useSandbox: true);
 ```
 
 #### 2. Integration Tests with Sandbox
@@ -318,57 +321,18 @@ var client = AllegroClientFactory.Create(useSandbox: true);
 ```csharp
 using Xunit;
 using AllegroApi;
+using AllegroApi.Models.Products;
 
 public class AllegroIntegrationTests
 {
-    private readonly AllegroApiClient _client;
-    
-    public AllegroIntegrationTests()
-    {
-        var sandboxToken = Environment.GetEnvironmentVariable("ALLEGRO_SANDBOX_TOKEN");
-        _client = AllegroApiClient.CreateSandbox(sandboxToken);
-    }
-    
     [Fact]
     public async Task Can_SearchProducts_InSandbox()
     {
-        // Arrange
-        var searchPhrase = "laptop";
-        
-        // Act
-        var products = await _client.Products.SearchProductsByPhraseAsync(searchPhrase);
-        
-        // Assert
-        Assert.NotNull(products);
-        Assert.NotEmpty(products.Products);
-    }
-    
-    [Fact]
-    public async Task Can_CreateTestOffer_InSandbox()
-    {
-        // Arrange
-        var offerRequest = new SaleProductOfferRequestV1
-        {
-            // Test offer data
-        };
-        
-        // Act
-        var offer = await _client.Offers.CreateProductOfferAsync(offerRequest);
-        
-        // Assert
-        Assert.NotNull(offer);
-        Assert.NotEmpty(offer.Id);
-    }
-    
-    [Fact]
-    public async Task Can_HandleRateLimits_InSandbox()
-    {
-        // Test rate limit handling
-        var tasks = Enumerable.Range(0, 100)
-            .Select(_ => _client.Categories.GetCategoriesAsync());
-        
-        // Should not throw - rate limit handling built-in
-        await Task.WhenAll(tasks);
+        var token = Environment.GetEnvironmentVariable("ALLEGRO_SANDBOX_TOKEN");
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        using var client = AllegroApiClient.CreateSandbox(token);
+        var page = await client.Products.SearchProductsAsync(new ProductSearchParams { Phrase = "laptop" });
+        Assert.NotNull(page.Products);
     }
 }
 ```
@@ -376,7 +340,11 @@ public class AllegroIntegrationTests
 #### 3. Feature Toggle Pattern
 
 ```csharp
-public class OfferService
+using AllegroApi;
+using AllegroApi.Models.Offers;
+using Microsoft.Extensions.Configuration;
+
+public class OfferService : IDisposable
 {
     private readonly AllegroApiClient _client;
     private readonly bool _isProduction;
@@ -387,11 +355,14 @@ public class OfferService
         var token = config.GetValue<string>(
             _isProduction ? "Allegro:ProductionToken" : "Allegro:SandboxToken");
         
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
         _client = _isProduction 
             ? AllegroApiClient.CreateProduction(token)
             : AllegroApiClient.CreateSandbox(token);
     }
     
+    public void Dispose() => _client.Dispose();
+
     public async Task<string> CreateOfferAsync(SaleProductOfferRequestV1 request)
     {
         if (!_isProduction)
@@ -411,107 +382,57 @@ public class OfferService
 #### Test Data Management
 
 ```csharp
-// Sandbox allows unlimited test offers
-var sandboxClient = AllegroApiClient.CreateSandbox(token);
+using AllegroApi;
+using AllegroApi.Models.Offers;
 
-// Create test offers for testing
-for (int i = 0; i < 100; i++)
+using var sandboxClient = AllegroApiClient.CreateSandbox("your-sandbox-token");
+var drafts = await sandboxClient.Offers.SearchOffersAsync(new OfferSearchParams
 {
-    var testOffer = new SaleProductOfferRequestV1
-    {
-        Name = $"Test Offer {i}",
-        // ... test data
-    };
-    
-    await sandboxClient.Offers.CreateProductOfferAsync(testOffer);
-}
+    PublicationStatus = ["INACTIVE"],
+    Name = "Test Offer"
+});
 
-// Clean up test data
-var offers = await sandboxClient.Offers.GetOffersAsync();
-foreach (var offer in offers.Offers)
-{
-    await sandboxClient.Offers.DeleteOfferAsync(offer.Id);
-}
+// Review the matching IDs before deleting a specific test draft.
+foreach (var draft in drafts.Offers)
+    Console.WriteLine($"{draft.Id} {draft.Name}");
 ```
 
 #### Error Scenario Testing
 
 ```csharp
-// Test authentication error
+using AllegroApi;
+using AllegroApi.Exceptions;
+
+using var client = AllegroApiClient.CreateSandbox("your-sandbox-token");
 try
 {
-    var badClient = AllegroApiClient.CreateSandbox("invalid-token");
-    await badClient.Categories.GetCategoriesAsync();
+    await client.Categories.GetCategoriesAsync();
 }
 catch (AllegroAuthenticationException ex)
 {
-    Console.WriteLine($"Expected: {ex.Message}");
+    Console.WriteLine(ex.Message);
 }
-
-// Test rate limit handling
-var client = AllegroApiClient.CreateSandbox(validToken);
-for (int i = 0; i < 1000; i++)
+catch (AllegroRateLimitException ex)
 {
-    try
-    {
-        await client.Categories.GetCategoriesAsync();
-    }
-    catch (AllegroRateLimitException ex)
-    {
-        Console.WriteLine($"Rate limited - retry after {ex.RetryAfterSeconds}s");
-        await Task.Delay(TimeSpan.FromSeconds(ex.RetryAfterSeconds));
-    }
+    var delay = TimeSpan.FromSeconds(ex.RetryAfterSeconds ?? 60);
+    Console.WriteLine($"Wait {delay} before retrying.");
 }
 ```
 
 ### Switching Between Environments
 
 ```csharp
-public class MultiEnvironmentClient
-{
-    private readonly AllegroApiClient _prodClient;
-    private readonly AllegroApiClient _sandboxClient;
-    
-    public MultiEnvironmentClient(string prodToken, string sandboxToken)
-    {
-        _prodClient = AllegroApiClient.CreateProduction(prodToken);
-        _sandboxClient = AllegroApiClient.CreateSandbox(sandboxToken);
-    }
-    
-    public AllegroApiClient GetClient(bool useSandbox)
-    {
-        return useSandbox ? _sandboxClient : _prodClient;
-    }
-    
-    // Test in sandbox, then promote to production
-    public async Task<string> CreateOfferWithValidation(
-        SaleProductOfferRequestV1 request, 
-        bool validateInSandboxFirst = true)
-    {
-        if (validateInSandboxFirst)
-        {
-            // Test in sandbox first
-            try
-            {
-                var sandboxOffer = await _sandboxClient.Offers
-                    .CreateProductOfferAsync(request);
-                Console.WriteLine($"✅ Sandbox validation passed: {sandboxOffer.Id}");
-                
-                // Clean up sandbox test
-                await _sandboxClient.Offers.DeleteOfferAsync(sandboxOffer.Id);
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException(
-                    $"Sandbox validation failed: {ex.Message}", ex);
-            }
-        }
-        
-        // Create in production
-        var prodOffer = await _prodClient.Offers.CreateProductOfferAsync(request);
-        return prodOffer.Id;
-    }
-}
+using AllegroApi;
+
+var useSandbox = Environment.GetEnvironmentVariable("ALLEGRO_USE_SANDBOX") != "false";
+var token = Environment.GetEnvironmentVariable(
+    useSandbox ? "ALLEGRO_SANDBOX_TOKEN" : "ALLEGRO_PRODUCTION_TOKEN");
+ArgumentException.ThrowIfNullOrWhiteSpace(token);
+using var client = useSandbox
+    ? AllegroApiClient.CreateSandbox(token)
+    : AllegroApiClient.CreateProduction(token);
+
+var categories = await client.Categories.GetCategoriesAsync();
 ```
 
 ### Troubleshooting Sandbox Issues
@@ -520,65 +441,36 @@ public class MultiEnvironmentClient
 
 1. **"401 Unauthorized" Error**
    ```csharp
-   // ❌ Wrong: Using production token with sandbox
-   var client = AllegroApiClient.CreateSandbox(productionToken);
-   
-   // ✅ Correct: Use sandbox-specific token
-   var client = AllegroApiClient.CreateSandbox(sandboxToken);
+   using AllegroApi;
+
+   var sandboxToken = Environment.GetEnvironmentVariable("ALLEGRO_SANDBOX_TOKEN");
+   ArgumentException.ThrowIfNullOrWhiteSpace(sandboxToken);
+   using var client = AllegroApiClient.CreateSandbox(sandboxToken);
    ```
 
 2. **"404 Not Found" - Wrong Base URL**
    ```csharp
-   // ❌ Wrong: Manual config with wrong URL
-   var options = new AllegroApiOptions
-   {
-       AccessToken = sandboxToken,
-       BaseUrl = "https://api.allegro.pl" // Production URL!
-   };
-   
-   // ✅ Correct: Use factory method or ForEnvironment
-   var client = AllegroApiClient.CreateSandbox(sandboxToken);
+   using AllegroApi;
+   using AllegroApi.Configuration;
+
+   var options = new AllegroApiOptions { AccessToken = "your-sandbox-token" }
+       .ForEnvironment(AllegroEnvironment.Sandbox);
+   using var client = new AllegroApiClient(options);
    ```
 
 3. **Token Expiration**
    ```csharp
-   // Implement token refresh
-   public class TokenManager
+   using AllegroApi;
+   using AllegroApi.Configuration;
+
+   // For application endpoints the SDK can renew client credentials automatically.
+   // Seller operations require a user token refreshed by your OAuth authorization flow.
+   var options = new AllegroApiOptions
    {
-       private string _accessToken;
-       private DateTime _expiresAt;
-       
-       public async Task<string> GetValidTokenAsync()
-       {
-           if (DateTime.UtcNow >= _expiresAt.AddMinutes(-5))
-           {
-               await RefreshTokenAsync();
-           }
-           return _accessToken;
-       }
-       
-       private async Task RefreshTokenAsync()
-       {
-           // Use refresh_token to get new access_token
-           using var httpClient = new HttpClient();
-           var request = new FormUrlEncodedContent(new[]
-           {
-               new KeyValuePair<string, string>("grant_type", "refresh_token"),
-               new KeyValuePair<string, string>("refresh_token", _refreshToken)
-           });
-           
-           var credentials = Convert.ToBase64String(
-               Encoding.UTF8.GetBytes($"{_clientId}:{_clientSecret}"));
-           httpClient.DefaultRequestHeaders.Authorization = 
-               new AuthenticationHeaderValue("Basic", credentials);
-           
-           var response = await httpClient.PostAsync(
-               "https://allegro.pl.allegrosandbox.pl/auth/oauth/token", 
-               request);
-           var json = await response.Content.ReadAsStringAsync();
-           // Update _accessToken and _expiresAt
-       }
-   }
+       ClientId = "your-sandbox-client-id",
+       ClientSecret = "your-sandbox-client-secret"
+   }.ForEnvironment(AllegroEnvironment.Sandbox);
+   using var client = new AllegroApiClient(options);
    ```
 
 ### Environment Variables Setup
@@ -605,36 +497,29 @@ set ALLEGRO_USE_SANDBOX=true
 ### ASP.NET Core Integration
 
 ```csharp
-// Program.cs / Startup.cs
-public void ConfigureServices(IServiceCollection services)
-{
-    services.AddSingleton<AllegroApiClient>(sp =>
-    {
-        var config = sp.GetRequiredService<IConfiguration>();
-        var useSandbox = config.GetValue<bool>("Allegro:UseSandbox");
-        var token = config.GetValue<string>(
-            useSandbox ? "Allegro:SandboxToken" : "Allegro:ProductionToken");
-        
-        return useSandbox 
-            ? AllegroApiClient.CreateSandbox(token)
-            : AllegroApiClient.CreateProduction(token);
-    });
-}
+using AllegroApi.Configuration;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
-// appsettings.Development.json
+var builder = WebApplication.CreateBuilder(args);
+var useSandbox = builder.Configuration.GetValue("Allegro:UseSandbox", true);
+builder.Services.AddAllegroApi(options =>
 {
-  "Allegro": {
-    "UseSandbox": true,
-    "SandboxToken": "your-sandbox-token"
-  }
-}
+    options.AccessToken = builder.Configuration[
+        useSandbox ? "Allegro:SandboxToken" : "Allegro:ProductionToken"];
+    if (useSandbox)
+        options.ForEnvironment(AllegroEnvironment.Sandbox);
+});
+var app = builder.Build();
+app.Run();
+```
 
-// appsettings.Production.json
+Set the token through a secret provider or an environment variable such as `Allegro__SandboxToken`. Select the environment in `appsettings.Development.json`.
+
+```json
 {
-  "Allegro": {
-    "UseSandbox": false,
-    "ProductionToken": "your-production-token"
-  }
+  "Allegro": { "UseSandbox": true }
 }
 ```
 
@@ -671,9 +556,9 @@ var page = await client.CustomerReturns.GetCustomerReturnsAsync(
     updatedAtGte: "2026-12-01T00:00:00Z",
     updatedAtLte: "2026-12-02T00:00:00Z");
 
-if (page.CustomerReturns?.FirstOrDefault() is { } item)
+if (page.CustomerReturns?.FirstOrDefault()?.Id is { } returnId)
 {
-    var pdf = await client.CustomerReturns.DownloadCustomerReturnPdfAsync(item.Id!, "en-US");
+    var pdf = await client.CustomerReturns.DownloadCustomerReturnPdfAsync(returnId, "en-US");
     await File.WriteAllBytesAsync("return.pdf", pdf);
 }
 ```
@@ -685,6 +570,7 @@ For an eligible claim, check `issue.CurrentState?.IsFreeReturnAvailable == true`
 The [campaign selection endpoint](https://developer.allegro.pl/news/kampanie-udostepnilismy-endpoint-do-sprawdzania-ofert-3-grudnia-2026-dodamy-nowy-typ-eventu-w-dzienniku-zdarzen-7GeEjGM3WUY) is available for supported campaigns during their application window. Omit `meetsConditions` for all selected offers. Use `false` to investigate violations or `true` to inspect price and stock restrictions.
 
 ```csharp
+var campaignId = "campaign-id";
 var selected = await client.Badges.GetSelectedOffersAsync(campaignId, meetsConditions: false);
 foreach (var entry in selected.SelectedOffers)
     foreach (var violation in entry.OfferConditions.Violations ?? [])
@@ -707,7 +593,9 @@ Use `threads.NextPage?.Id` as `pageId` for the next page, stopping when the curs
 
 ## API Coverage
 
-The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operations. The SDK organizes its methods by the area of Allegro they serve.
+The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operations. The [contract tests](tests/AllegroApi.Tests/Clients/OpenApiContractTests.cs) exercise every non-deprecated operation through the public clients. They compare HTTP methods, paths, query names, required headers and media types, and replay generated JSON responses. Check your application permissions and business rules in the sandbox before rollout.
+
+See the [upgrade notes](RELEASE_NOTES.md#unreleased) for changes to retries, refunds, pagination, attachments and conditional updates.
 
 ### Client Organization
 
@@ -801,6 +689,8 @@ The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operatio
 
 ## Usage Examples
 
+These snippets use the sandbox `client` from Basic Operations. Replace the sample IDs with your sandbox values.
+
 ### Offer Management
 
 #### Create a Product Offer
@@ -809,6 +699,7 @@ The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operatio
 using AllegroApi.Models.Offers;
 using AllegroApi.Models.Common;
 
+// Create a draft using a catalog product. Supply any additional fields required for its category.
 var request = new SaleProductOfferRequestV1
 {
     ProductSet = new List<ProductSet>
@@ -825,7 +716,7 @@ var request = new SaleProductOfferRequestV1
         Price = new Money { Amount = "99.99", Currency = "PLN" }
     },
     Stock = new Stock { Available = 10 },
-    Publication = new Publication { Status = "ACTIVE" }
+    Publication = new Publication { Status = "INACTIVE" }
 };
 
 var response = await client.Offers.CreateProductOfferAsync(request);
@@ -835,92 +726,87 @@ Console.WriteLine($"Offer created: {response.Id}");
 #### Batch Price Update
 
 ```csharp
+using AllegroApi.Models.BatchOperations;
+
+// One price change command sets the same price on each selected offer.
+var price = new PriceDto { Amount = 149.99m, Currency = "PLN" };
 var priceChanges = new OfferPriceChangeCommand
 {
-    Offers = new List<OfferPriceChange>
-    {
-        new OfferPriceChange 
-        { 
-            Id = "offer-1", 
-            BuyNowPrice = new Money { Amount = "149.99", Currency = "PLN" } 
-        },
-        new OfferPriceChange 
-        { 
-            Id = "offer-2", 
-            BuyNowPrice = new Money { Amount = "199.99", Currency = "PLN" } 
-        }
-    }
+    Offers =
+    [
+        new OfferPriceDto { Id = "offer-1", BuyNowPrice = price },
+        new OfferPriceDto { Id = "offer-2", BuyNowPrice = price }
+    ]
 };
-
-var command = await client.BatchOperations.ChangePricesAsync(priceChanges);
-Console.WriteLine($"Command ID: {command.Id}");
+var commandId = Guid.NewGuid().ToString();
+var report = await client.BatchOperations.ChangePricesAsync(commandId, priceChanges);
+Console.WriteLine($"Command ID: {report.Id}");
 ```
 
 ### Order Management
 
 ```csharp
-// Search orders
-var orderParams = new OrderSearchParams
+using AllegroApi.Models.Orders;
+
+var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams
 {
-    Status = "READY_FOR_PROCESSING",
+    Status = ["READY_FOR_PROCESSING"],
     BuyerLogin = "buyer123",
-    Sort = "-boughtAt" // Sort by newest first
-};
+    Sort = "-lineItems.boughtAt"
+});
 
-var orders = await client.Orders.GetOrdersAsync(orderParams);
-
-foreach (var order in orders.CheckoutForms)
+foreach (var item in orders.CheckoutForms)
 {
-    Console.WriteLine($"Order {order.Id}: {order.Buyer.Email}");
-    
-    // Update fulfillment status
-    await client.Orders.UpdateFulfillmentStatusAsync(order.Id, "SENT");
-    
-    // Get invoice
-    var invoice = await client.Orders.GetOrderInvoiceAsync(order.Id);
+    var documents = await client.Orders.GetOrderInvoicesAsync(item.Id);
+    Console.WriteLine($"{item.Id} {item.Buyer?.Login} {documents.Invoices?.Count ?? 0} invoices");
 }
+
+// After shipping, pass the ID of the order you dispatched.
+var order = await client.Orders.GetOrderAsync("shipped-order-id");
+await client.Orders.UpdateFulfillmentStatusAsync(order.Id, new FulfillmentUpdateRequest
+{
+    Status = "SENT",
+    Revision = order.Revision
+});
 ```
 
 ### Fulfillment & Warehouse
 
 ```csharp
-// Create Advance Ship Notice
-var asnRequest = new CreateAdvanceShipNoticeRequest
-{
-    HandlingUnit = new HandlingUnit { Type = "PALLETS", Quantity = 2 },
-    EstimatedDeliveryDate = DateTime.UtcNow.AddDays(3),
-    Products = new List<FulfillmentProduct>
-    {
-        new FulfillmentProduct { Ean = "1234567890123", Quantity = 100 }
-    }
-};
+using AllegroApi.Models.Fulfillment;
 
-var asn = await client.Fulfillment.CreateAdvanceShipNoticeAsync(asnRequest);
-
-// Submit ASN
-await client.Fulfillment.SubmitAdvanceShipNoticeAsync(asn.Id, submitCommand);
-
-// Get fulfillment stock
 var stock = await client.Fulfillment.GetFulfillmentStockAsync(limit: 50);
+var notice = await client.Fulfillment.CreateAdvanceShipNoticeAsync(new CreateAdvanceShipNoticeRequest
+{
+    Items = [new ProductItem { Product = new Product { Id = "product-id" }, Quantity = 100 }],
+    HandlingUnit = new HandlingUnit { UnitType = "BOX", Amount = 2 }
+});
+
+// Submit after completing the shipping details for your delivery method.
+var commandId = Guid.NewGuid().ToString();
+var submission = await client.Fulfillment.SubmitAdvanceShipNoticeAsync(commandId, new SubmitCommand
+{
+    Input = new SubmitCommandInput { AdvanceShipNoticeId = notice.Id }
+});
 ```
 
 ### Public Listing Search
 
 ```csharp
 // Search public offers
-var listings = await client.Listing.SearchOfferingsByPhraseAsync(
+var listings = await client.Listing.SearchByPhraseAsync(
     phrase: "laptop gaming", 
     limit: 20
 );
 
 // Search within category
-var categoryListings = await client.Listing.SearchOfferingsByCategoryAsync(
+var categoryListings = await client.Listing.SearchByCategoryAsync(
     categoryId: "12345",
     limit: 50
 );
 
 // Search by seller
-var sellerListings = await client.Listing.SearchOfferingsBySellerAsync(
+var sellerListings = await client.Listing.SearchBySellerAsync(
     sellerId: "seller-123"
 );
 ```
@@ -928,26 +814,21 @@ var sellerListings = await client.Listing.SearchOfferingsBySellerAsync(
 ### Badge Management
 
 ```csharp
-// List available badge campaigns
+using AllegroApi.Models.Badges;
+
 var campaigns = await client.Badges.GetBadgeCampaignsAsync();
-
-// Create badge application
-var application = new BadgeApplicationRequest
+var result = await client.Badges.CreateBadgeApplicationAsync(new BadgeApplicationRequest
 {
-    CampaignId = "campaign-123",
-    Offers = new List<BadgeOfferCriteria>
-    {
-        new BadgeOfferCriteria { OfferId = "offer-1" },
-        new BadgeOfferCriteria { OfferId = "offer-2" }
-    }
-};
-
-var result = await client.Badges.CreateBadgeApplicationAsync(application);
+    Campaign = new BadgeApplicationCampaign { Id = "campaign-id" },
+    Offer = new BadgeApplicationOffer { Id = "offer-id" }
+});
 ```
 
 ### Classifieds Packages
 
 ```csharp
+using AllegroApi.Models.Classifieds;
+
 // Get packages for offer
 var packages = await client.Classifieds.GetClassifiedPackagesAsync("offer-id");
 
@@ -968,7 +849,7 @@ await client.Classifieds.AssignClassifiedPackagesAsync("offer-id", assignRequest
 
 ## Error Handling
 
-AllegroApi uses 11 specialized exception types to help you handle different error scenarios:
+The following example handles common errors when fetching an offer.
 
 ```csharp
 using AllegroApi.Exceptions;
@@ -987,14 +868,14 @@ catch (AllegroBadRequestException ex)
     // 400 - Validation error
     foreach (var error in ex.ValidationErrors)
     {
-        Console.WriteLine($"{error.Field}: {error.Message}");
+        Console.WriteLine($"{error.Path}: {error.Message}");
     }
 }
 catch (AllegroRateLimitException ex)
 {
     // 429 - Rate limit exceeded
-    Console.WriteLine($"Rate limit hit. Retry after {ex.RetryAfterSeconds}s");
-    await Task.Delay(TimeSpan.FromSeconds(ex.RetryAfterSeconds));
+    var delay = TimeSpan.FromSeconds(ex.RetryAfterSeconds ?? 60);
+    Console.WriteLine($"Rate limited. Wait {delay} before retrying.");
 }
 catch (AllegroAuthenticationException)
 {
@@ -1034,6 +915,9 @@ catch (AllegroServerException ex)
 ### AllegroApiOptions
 
 ```csharp
+using AllegroApi;
+using AllegroApi.Configuration;
+
 var options = new AllegroApiOptions
 {
     // Required
@@ -1048,7 +932,7 @@ var options = new AllegroApiOptions
     AcceptLanguage = "en-US" // en-US, pl-PL, uk-UA, sk-SK, cs-CZ, hu-HU
 };
 
-var client = new AllegroApiClient(options);
+using var client = new AllegroApiClient(options);
 ```
 
 ### Environment URLs
@@ -1058,21 +942,19 @@ var client = new AllegroApiClient(options);
 | **Production** | `https://api.allegro.pl` |
 | **Sandbox** | `https://api.allegro.pl.allegrosandbox.pl` |
 
-### Rate Limits
+### Retries and client ownership
 
-The client automatically handles rate limiting:
-- Respects `X-RateLimit-*` headers
-- Exponential backoff on 429 responses
-- Configurable retry attempts
-- `AllegroRateLimitException` with `RetryAfterSeconds`
+The SDK retries GET, PUT and DELETE after a network error, a timeout or a 500, 502, 503 or 504 response. By default it makes up to three additional attempts. A lost response to a POST or PATCH can mean the server already applied the write. Leave `RetryNonIdempotentRequests` disabled unless all writes through that client can be safely repeated.
+
+A 429 response can trigger a retry on any method. When present, `Retry-After` controls the wait for rate limits and retryable server responses. Otherwise the wait starts at `RetryDelayMilliseconds` and doubles on each attempt. A cancellation token interrupts both the request and the wait.
+
+SDK-created clients disable automatic redirects. For a caller-owned `HttpClient`, configure its primary handler with `AllowAutoRedirect = false`. The shorter of the caller's timeout and the SDK timeout applies. Dispose successful raw responses after use. The SDK releases failed responses before it retries or throws.
 
 ---
 
 ## Testing
 
-The project includes comprehensive unit tests covering API clients, HTTP communication, configuration, and exception handling.
-
-The test suite includes HTTP request and response checks for the operations in [Allegro API news](#allegro-api-news).
+The [test guide](tests/AllegroApi.Tests/README.md) explains the offline checks, limitations and sandbox verification steps.
 
 ### Running Tests
 
@@ -1089,7 +971,7 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ### Test Categories
 
-- **Client Tests** (19 files) - API client functionality
+- **Client tests** - OpenAPI route coverage, typed requests and response fixtures
 - **HTTP Tests** - HTTP communication and error mapping
 - **Configuration Tests** - Options validation
 - **Exception Tests** - Exception behavior

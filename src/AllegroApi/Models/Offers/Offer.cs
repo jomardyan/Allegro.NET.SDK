@@ -83,6 +83,14 @@ public class Image
 
 public class Description
 {
+    internal static Description FromText(string text) => new()
+    {
+        Sections = [new() { Items = [new() { Type = "TEXT", Content = text }] }]
+    };
+
+    internal string TextContent() => string.Join("\n",
+        Sections.SelectMany(section => section.Items).Where(item => item.Content != null).Select(item => item.Content));
+
     [JsonPropertyName("sections")]
     public List<DescriptionSection> Sections { get; set; } = new();
 }
@@ -149,6 +157,9 @@ public class Stock
 
 public class Publication
 {
+    public string? Duration { get; set; }
+    public string? EndedBy { get; set; }
+
     [JsonPropertyName("status")]
     public string Status { get; set; } = "INACTIVE";
 
@@ -170,6 +181,9 @@ public class Publication
 
 public class Delivery
 {
+    public string? AdditionalInfo { get; set; }
+    public DateTimeOffset? ShipmentDate { get; set; }
+
     [JsonPropertyName("shippingRates")]
     public ShippingRates? ShippingRates { get; set; }
 
@@ -246,6 +260,7 @@ public class Parameter
     public ParameterRangeValue? RangeValue { get; set; }
 }
 
+[JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
 public class ParameterRangeValue
 {
     [JsonPropertyName("from")]

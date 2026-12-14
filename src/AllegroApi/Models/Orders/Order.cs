@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace AllegroApi.Models.Orders;
@@ -114,6 +115,10 @@ public class BuyerPreferences
 
 public class Address
 {
+    public InvoiceCompany? Company { get; set; }
+    public InvoicePerson? NaturalPerson { get; set; }
+    public DateTimeOffset? ModifiedAt { get; set; }
+
     [JsonPropertyName("firstName")]
     public string? FirstName { get; set; }
 
@@ -126,8 +131,16 @@ public class Address
     [JsonPropertyName("city")]
     public string? City { get; set; }
 
+    [JsonPropertyName("zipCode")]
+    public string? ZipCode { get; set; }
+
     [JsonPropertyName("postCode")]
-    public string? PostCode { get; set; }
+    public string? PostCode
+    {
+        get => _postCode ?? ZipCode;
+        set => _postCode = value;
+    }
+    private string? _postCode;
 
     [JsonPropertyName("countryCode")]
     public string? CountryCode { get; set; }
@@ -156,8 +169,16 @@ public class Payment
     [JsonPropertyName("paidAmount")]
     public Common.Money? PaidAmount { get; set; }
 
-    [JsonPropertyName("reconciliation")]
+    [JsonIgnore]
     public Reconciliation? Reconciliation { get; set; }
+
+    /// <summary>Payment reconciliation is a price. Line-item reconciliation has a separate value and type.</summary>
+    [JsonPropertyName("reconciliation")]
+    public Common.Money? ReconciliationAmount
+    {
+        get => Reconciliation?.Amount;
+        set => Reconciliation = value == null ? null : new Reconciliation { Amount = value };
+    }
 
     /// <summary>
     /// Payment additional features (e.g., "ALLEGRO_PAY").
@@ -168,8 +189,11 @@ public class Payment
 
 public class Reconciliation
 {
-    [JsonPropertyName("amount")]
+    [JsonPropertyName("value")]
     public Common.Money? Amount { get; set; }
+
+    [JsonPropertyName("quantity")]
+    public int? Quantity { get; set; }
 
     [JsonPropertyName("type")]
     public string? Type { get; set; }
@@ -177,6 +201,8 @@ public class Reconciliation
 
 public class Fulfillment
 {
+    public FulfillmentProvider? Provider { get; set; }
+
     [JsonPropertyName("status")]
     public string? Status { get; set; }
 
@@ -186,12 +212,24 @@ public class Fulfillment
 
 public class ShipmentSummary
 {
+    /// <summary>NONE, SOME or ALL. Indicates the presence of tracking numbers.</summary>
     [JsonPropertyName("lineItemsSent")]
-    public int LineItemsSent { get; set; }
+    [JsonConverter(typeof(ShipmentStatusConverter))]
+    public string? LineItemsSentStatus { get; set; }
+
+    /// <summary>For legacy numeric payloads only. Read LineItemsSentStatus for current responses.</summary>
+    [JsonIgnore]
+    public int LineItemsSent
+    {
+        get => int.TryParse(LineItemsSentStatus, out var count) ? count : 0;
+        set => LineItemsSentStatus = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 public class OrderDelivery
 {
+    public DeliveryCancellation? Cancellation { get; set; }
+
     [JsonPropertyName("address")]
     public Address? Address { get; set; }
 
@@ -225,6 +263,8 @@ public class DeliveryMethod
 
 public class PickupPoint
 {
+    public string? Description { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -252,6 +292,8 @@ public class DeliveryTime
 
 public class DeliveryGuaranteed
 {
+    public DateTime? From { get; set; }
+
     [JsonPropertyName("to")]
     public DateTime? To { get; set; }
 }
@@ -267,6 +309,8 @@ public class DeliveryDispatch
 
 public class Invoice
 {
+    public List<string>? Features { get; set; }
+
     [JsonPropertyName("required")]
     public bool Required { get; set; }
 
@@ -288,6 +332,13 @@ public class Invoice
 
 public class LineItem
 {
+    public LineItemDeposit? Deposit { get; set; }
+    public List<LineItemVoucher>? Vouchers { get; set; }
+
+    public LineItemSerialNumbers? SerialNumbers { get; set; }
+    public LineItemTax? Tax { get; set; }
+    public List<Discount>? Discounts { get; set; }
+
     [JsonPropertyName("allegroAds")]
     public LineItemAllegroAds? AllegroAds { get; set; }
 
@@ -339,6 +390,8 @@ public class External
 
 public class AdditionalService
 {
+    public string? DefinitionId { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -354,6 +407,12 @@ public class AdditionalService
 
 public class Surcharge
 {
+    public string? Provider { get; set; }
+    public DateTime? FinishedAt { get; set; }
+    public Common.Money? PaidAmount { get; set; }
+    public Common.Money? Reconciliation { get; set; }
+    public List<string>? Features { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -361,7 +420,12 @@ public class Surcharge
     public string Type { get; set; } = string.Empty;
 
     [JsonPropertyName("amount")]
-    public Common.Money? Amount { get; set; }
+    public Common.Money? Amount
+    {
+        get => PaidAmount ?? _amount;
+        set => _amount = value;
+    }
+    private Common.Money? _amount;
 }
 
 public class Discount
@@ -405,6 +469,15 @@ public class OrdersSearchResult
 /// </summary>
 public class OrderSearchParams
 {
+    public string? BuyerLogin { get; set; }
+    public string? MarketplaceId { get; set; }
+    public string? PaymentId { get; set; }
+    public string? SurchargeId { get; set; }
+    public string? DeliveryMethodId { get; set; }
+    public string? FulfillmentStatus { get; set; }
+    public string? FulfillmentProviderId { get; set; }
+    public string? LineItemsSent { get; set; }
+
     public int? Offset { get; set; }
     public int? Limit { get; set; }
     public List<string>? Status { get; set; }
@@ -424,14 +497,33 @@ public class OrderSearchParams
         if (Limit.HasValue)
             parameters["limit"] = Limit.Value.ToString();
         
-        if (Status != null && Status.Any())
-            foreach (var s in Status) parameters.Add("status", s);
+        if (Status is { Count: > 1 })
+            throw new ArgumentException("Allegro accepts one checkout form status per request.", nameof(Status));
+        if (Status is [var status])
+            parameters["status"] = status;
+
+        if (!string.IsNullOrEmpty(BuyerLogin))
+            parameters["buyer.login"] = BuyerLogin;
+        if (!string.IsNullOrEmpty(MarketplaceId))
+            parameters["marketplace.id"] = MarketplaceId;
+        if (!string.IsNullOrEmpty(PaymentId))
+            parameters["payment.id"] = PaymentId;
+        if (!string.IsNullOrEmpty(SurchargeId))
+            parameters["surcharges.id"] = SurchargeId;
+        if (!string.IsNullOrEmpty(DeliveryMethodId))
+            parameters["delivery.method.id"] = DeliveryMethodId;
+        if (!string.IsNullOrEmpty(FulfillmentStatus))
+            parameters["fulfillment.status"] = FulfillmentStatus;
+        if (!string.IsNullOrEmpty(FulfillmentProviderId))
+            parameters["fulfillment.provider.id"] = FulfillmentProviderId;
+        if (!string.IsNullOrEmpty(LineItemsSent))
+            parameters["fulfillment.shipmentSummary.lineItemsSent"] = LineItemsSent;
         
         if (BoughtAtFrom.HasValue)
-            parameters["buyerLogin"] = BoughtAtFrom.Value.ToString("o");
+            parameters["lineItems.boughtAt.gte"] = BoughtAtFrom.Value.ToString("o");
         
         if (BoughtAtTo.HasValue)
-            parameters["boughtAt.lte"] = BoughtAtTo.Value.ToString("o");
+            parameters["lineItems.boughtAt.lte"] = BoughtAtTo.Value.ToString("o");
         
         if (UpdatedAtFrom.HasValue)
             parameters["updatedAt.gte"] = UpdatedAtFrom.Value.ToString("o");
@@ -456,4 +548,35 @@ public record OrderNote(string Text);
 internal sealed class OrderNoteConverter : Common.StringOrObjectConverter<OrderNote>
 {
     protected override OrderNote FromString(string value) => new(value);
+}
+
+public record FulfillmentProvider(string Id);
+
+public record DeliveryCancellation(DateTimeOffset Date);
+
+public record InvoiceCompany(string Name, string? TaxId, string? VatPayerStatus, List<InvoiceCompanyId>? Ids);
+
+public record InvoiceCompanyId(string Type, string Value);
+
+public record InvoicePerson(string FirstName, string LastName);
+
+public record LineItemSerialNumbers(bool Expected, List<LineItemSerialNumber>? Entries);
+
+public record LineItemSerialNumber(string Value, bool? Returned);
+
+public record LineItemDeposit(Common.Money Price);
+
+public record LineItemVoucher(string Code, string Type, string Status, string? ExternalTransactionId, Common.Money Value);
+
+public record LineItemTax(string? Rate, string? Subject, string? Exemption);
+
+internal sealed class ShipmentStatusConverter : JsonConverter<string>
+{
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.Number
+            ? reader.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : reader.GetString();
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
 }

@@ -19,6 +19,19 @@ public class AllegroHttpClient : IDisposable
     private readonly ILogger<AllegroHttpClient>? _logger;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly bool _disposeHttpClient;
+    private const string PublicJson = "application/vnd.allegro.public.v1+json";
+    private const string BetaJson = "application/vnd.allegro.beta.v1+json";
+    private readonly Uri _baseAddress;
+    internal bool LoggingEnabled => _options.EnableLogging;
+    internal string UploadBaseUrl { get; }
+
+    internal static string PathSegment(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        if (value is "." or "..")
+            throw new ArgumentException("Expected a resource identifier.", nameof(value));
+        return Uri.EscapeDataString(value);
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AllegroHttpClient"/> class.
@@ -46,22 +59,25 @@ public class AllegroHttpClient : IDisposable
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
         };
 
-        ConfigureHttpClient();
+        _baseAddress = new Uri(_options.BaseUrl);
+        UploadBaseUrl = _baseAddress.GetLeftPart(UriPartial.Authority) switch
+        {
+            "https://api.allegro.pl" => "https://upload.allegro.pl",
+            "https://api.allegro.pl.allegrosandbox.pl" => "https://upload.allegro.pl.allegrosandbox.pl",
+            var customOrigin => customOrigin
+        };
+        if (_disposeHttpClient)
+            ConfigureHttpClient();
     }
 
     private void ConfigureHttpClient()
     {
-        _httpClient.BaseAddress = new Uri(_options.BaseUrl);
+        _httpClient.BaseAddress = _baseAddress;
         _httpClient.Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds);
-        _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.allegro.public.v1+json"));
+        _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(PublicJson));
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(_options.UserAgent);
-        
-        if (!string.IsNullOrEmpty(_options.AccessToken))
-        {
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.AccessToken);
-        }
 
-        if (!string.IsNullOrEmpty(_options.AcceptLanguage))
+        if (!string.IsNullOrWhiteSpace(_options.AcceptLanguage))
         {
             _httpClient.DefaultRequestHeaders.AcceptLanguage.ParseAdd(_options.AcceptLanguage);
         }
@@ -70,386 +86,158 @@ public class AllegroHttpClient : IDisposable
     /// <summary>
     /// Perform GET request
     /// </summary>
-    public async Task<T> GetAsync<T>(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        return await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("GET", url);
-            using var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            return await HandleResponseAsync<T>(response).ConfigureAwait(false);
-        }, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<T> GetAsync<T>(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) =>
+        SendJsonAsync<T>(HttpMethod.Get, endpoint, cancellationToken, queryParams);
 
     /// <summary>
     /// Perform GET request and return raw HTTP response (for binary files).
     /// </summary>
-    public async Task<HttpResponseMessage> GetRawAsync(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        return await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("GET", url);
-            var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            // Check for errors but don't deserialize - return raw response for binary content
-            if (!response.IsSuccessStatusCode)
-            {
-                var content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                await ThrowAppropriateException(response, content).ConfigureAwait(false);
-            }
-            return response;
-        }, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<HttpResponseMessage> GetRawAsync(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Get, BuildUrl(endpoint, queryParams), cancellationToken, accept: "*/*");
 
     /// <summary>
     /// Perform POST request
     /// </summary>
-    public async Task<TResponse> PostAsync<TRequest, TResponse>(
-        string endpoint, 
-        TRequest data, 
+    public Task<TResponse> PostAsync<TRequest, TResponse>(
+        string endpoint,
+        TRequest data,
         Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        return await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("POST", url, data);
-            var json = JsonSerializer.Serialize(data, _jsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            using var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
-            return await HandleResponseAsync<TResponse>(response).ConfigureAwait(false);
-        }, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<TResponse>(HttpMethod.Post, endpoint, cancellationToken, queryParams, data);
 
     /// <summary>
     /// Perform POST request and return raw HttpResponseMessage (useful for obtaining headers like Location).
     /// </summary>
-    public async Task<HttpResponseMessage> PostRawAsync<TRequest>(
+    public Task<HttpResponseMessage> PostRawAsync<TRequest>(
         string endpoint,
         TRequest data,
         Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        LogRequest("POST", url, data);
-        var json = JsonSerializer.Serialize(data, _jsonOptions);
-        using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-        var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-        {
-            var contentStr = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            await ThrowAppropriateException(response, contentStr).ConfigureAwait(false);
-        }
-        return response;
-    }
+        CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, BuildUrl(endpoint, queryParams), cancellationToken, JsonBody(data, PublicJson));
 
     /// <summary>
     /// Perform POST request without response body
     /// </summary>
-    public async Task PostAsync<TRequest>(
+    public Task PostAsync<TRequest>(
         string endpoint,
         TRequest data,
         Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("POST", url, data);
-            var json = JsonSerializer.Serialize(data, _jsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            using var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
-            await HandleResponseAsync(response).ConfigureAwait(false);
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        SendWithoutResultAsync(HttpMethod.Post, endpoint, queryParams, cancellationToken, JsonBody(data, PublicJson));
 
     /// <summary>
     /// Perform PUT request
     /// </summary>
-    public async Task<TResponse> PutAsync<TRequest, TResponse>(
+    public Task<TResponse> PutAsync<TRequest, TResponse>(
         string endpoint,
         TRequest data,
         Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        return await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("PUT", url, data);
-            var json = JsonSerializer.Serialize(data, _jsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            using var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
-            return await HandleResponseAsync<TResponse>(response).ConfigureAwait(false);
-        }, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<TResponse>(HttpMethod.Put, endpoint, cancellationToken, queryParams, data);
 
     /// <summary>
     /// Perform PUT request without response body
     /// </summary>
-    public async Task PutAsync<TRequest>(
+    public Task PutAsync<TRequest>(
         string endpoint,
         TRequest data,
         Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("PUT", url, data);
-            var json = JsonSerializer.Serialize(data, _jsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            using var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
-            await HandleResponseAsync(response).ConfigureAwait(false);
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        SendWithoutResultAsync(HttpMethod.Put, endpoint, queryParams, cancellationToken, JsonBody(data, PublicJson));
 
     /// <summary>
     /// Perform PUT request with binary content (byte[]) and return raw HttpResponseMessage.
     /// Useful for uploading files to absolute URLs returned by the API.
     /// </summary>
-    public async Task<HttpResponseMessage> PutRawAsync(
+    public Task<HttpResponseMessage> PutRawAsync(
         string endpoint,
         byte[] data,
         string contentType,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, null);
-        LogRequest("PUT", url);
-        using var content = new ByteArrayContent(data);
-        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-        var response = await _httpClient.PutAsync(url, content, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-        {
-            var contentStr = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            await ThrowAppropriateException(response, contentStr).ConfigureAwait(false);
-        }
-        return response;
-    }
+        CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Put, endpoint, cancellationToken, BinaryBody(data, contentType));
 
     /// <summary>
     /// Perform POST request with binary content (byte[]) and return the raw HttpResponseMessage.
     /// Supports absolute URLs (e.g. the image upload host) as well as relative endpoints.
     /// </summary>
-    public async Task<HttpResponseMessage> PostRawBytesAsync(
+    public Task<HttpResponseMessage> PostRawBytesAsync(
         string url,
         byte[] data,
         string contentType,
-        CancellationToken cancellationToken = default)
-    {
-        return await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("POST", url);
-            using var content = new ByteArrayContent(data);
-            content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-            var response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                var contentStr = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                await ThrowAppropriateException(response, contentStr).ConfigureAwait(false);
-            }
-            return response;
-        }, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, url, cancellationToken, BinaryBody(data, contentType));
 
     /// <summary>
     /// Perform PATCH request
     /// </summary>
-    public async Task<TResponse> PatchAsync<TRequest, TResponse>(
+    public Task<TResponse> PatchAsync<TRequest, TResponse>(
         string endpoint,
         TRequest data,
         Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        return await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("PATCH", url, data);
-            var json = JsonSerializer.Serialize(data, _jsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/vnd.allegro.public.v1+json");
-            using var request = new HttpRequestMessage(HttpMethod.Patch, url) { Content = content };
-            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            return await HandleResponseAsync<TResponse>(response).ConfigureAwait(false);
-        }, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<TResponse>(HttpMethod.Patch, endpoint, cancellationToken, queryParams, data);
 
     /// <summary>
     /// Perform DELETE request
     /// </summary>
-    public async Task DeleteAsync(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default)
-    {
-        var url = BuildUrl(endpoint, queryParams);
-        await ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("DELETE", url);
-            using var response = await _httpClient.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
-            await HandleResponseAsync(response).ConfigureAwait(false);
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
-    }
+    public Task DeleteAsync(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) =>
+        SendWithoutResultAsync(HttpMethod.Delete, endpoint, queryParams, cancellationToken);
 
-    private const string BetaJson = "application/vnd.allegro.beta.v1+json";
+    internal Task<T> SendJsonAsync<T>(HttpMethod method, string endpoint, CancellationToken cancellationToken,
+        IEnumerable<KeyValuePair<string, string>>? query = null, object? body = null, string? language = null,
+        string? ifMatch = null, Action<HttpResponseMessage>? onSuccess = null) =>
+        SendForResultAsync<T>(method, BuildUrl(endpoint, query), cancellationToken,
+            body == null ? null : JsonBody(body, PublicJson), PublicJson, language, ifMatch, onSuccess);
 
-    // Set Accept on each request so concurrent public and beta calls can share a client.
     internal Task<T> SendBetaAsync<T>(HttpMethod method, string endpoint, CancellationToken cancellationToken,
         IEnumerable<KeyValuePair<string, string>>? query = null, object? body = null,
-        Func<HttpContent>? createContent = null)
-    {
-        var url = BuildUrl(endpoint, query);
-        return ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest(method.Method, url, body);
-            using var request = new HttpRequestMessage(method, url);
-            request.Headers.Accept.ParseAdd(BetaJson);
-            if (createContent != null)
-                request.Content = createContent();
-            else if (body != null)
-                request.Content = new StringContent(JsonSerializer.Serialize(body, _jsonOptions), Encoding.UTF8, BetaJson);
-
-            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            return await HandleResponseAsync<T>(response).ConfigureAwait(false);
-        }, cancellationToken);
-    }
-
-    internal Task<byte[]> GetPdfAsync(string endpoint, string? language, CancellationToken cancellationToken)
-    {
-        return ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("GET", endpoint);
-            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-            request.Headers.Accept.ParseAdd("application/pdf");
-            if (!string.IsNullOrEmpty(language))
-                request.Headers.AcceptLanguage.ParseAdd(language);
-
-            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                await HandleResponseAsync(response).ConfigureAwait(false);
-            return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        }, cancellationToken);
-    }
+        Func<HttpContent>? createContent = null, Action<HttpResponseMessage>? onSuccess = null) =>
+        SendForResultAsync<T>(method, BuildUrl(endpoint, query), cancellationToken,
+            createContent ?? (body == null ? null : JsonBody(body, BetaJson)), BetaJson, onSuccess: onSuccess);
 
     internal Task<T> PostMultipartAsync<T>(string endpoint, Func<MultipartFormDataContent> createContent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        SendForResultAsync<T>(HttpMethod.Post, endpoint, cancellationToken, createContent, PublicJson);
+
+    internal Task<byte[]> GetPdfAsync(string endpoint, string? language, CancellationToken cancellationToken) =>
+        SendForBytesAsync(HttpMethod.Get, endpoint, "application/pdf", cancellationToken, language: language);
+
+    internal Task<byte[]> GetBinaryAsync(string endpoint, string accept, CancellationToken cancellationToken) =>
+        SendForBytesAsync(HttpMethod.Get, endpoint, accept, cancellationToken);
+
+    internal Task<byte[]> PostBinaryAsync<T>(string endpoint, T data, CancellationToken cancellationToken) =>
+        SendForBytesAsync(HttpMethod.Post, endpoint, "application/octet-stream", cancellationToken, JsonBody(data, PublicJson));
+
+    private async Task<byte[]> SendForBytesAsync(HttpMethod method, string url, string accept,
+        CancellationToken cancellationToken, Func<HttpContent>? createContent = null, string? language = null)
     {
-        return ExecuteWithRetryAsync(async () =>
-        {
-            LogRequest("POST", endpoint);
-            using var content = createContent();
-            using var response = await _httpClient.PostAsync(endpoint, content, cancellationToken).ConfigureAwait(false);
-            return await HandleResponseAsync<T>(response).ConfigureAwait(false);
-        }, cancellationToken);
+        using var response = await SendAsync(method, url, cancellationToken, createContent, accept, language).ConfigureAwait(false);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private string BuildUrl(string endpoint, IEnumerable<KeyValuePair<string, string>>? queryParams)
+    private async Task SendWithoutResultAsync(HttpMethod method, string endpoint,
+        Dictionary<string, string>? query, CancellationToken cancellationToken, Func<HttpContent>? createContent = null)
     {
-        if (queryParams == null || !queryParams.Any())
-            return endpoint;
-
-        var queryString = string.Join("&", queryParams.Select(kvp => 
-            $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}"));
-        
-        return $"{endpoint}?{queryString}";
+        using var response = await SendAsync(method, BuildUrl(endpoint, query), cancellationToken, createContent)
+            .ConfigureAwait(false);
     }
 
-    private async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    private async Task<T> SendForResultAsync<T>(HttpMethod method, string url, CancellationToken cancellationToken,
+        Func<HttpContent>? createContent, string accept, string? language = null, string? ifMatch = null,
+        Action<HttpResponseMessage>? onSuccess = null)
     {
-        var attemptCount = 0;
-        var maxAttempts = _options.MaxRetryAttempts + 1;
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            attemptCount++;
-            try
-            {
-                return await action().ConfigureAwait(false);
-            }
-            catch (AllegroRateLimitException ex)
-            {
-                if (attemptCount >= maxAttempts)
-                    throw;
-
-                var delay = ex.RetryAfterSeconds.HasValue
-                    ? TimeSpan.FromSeconds(ex.RetryAfterSeconds.Value)
-                    : TimeSpan.FromMilliseconds(_options.RetryDelayMilliseconds * attemptCount);
-
-                _logger?.LogWarning("[Allegro API] Rate limit exceeded. Retrying after {Delay}s (attempt {Attempt}/{Max})", delay.TotalSeconds, attemptCount, maxAttempts);
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            }
-            catch (AllegroServerException)
-            {
-                if (attemptCount >= maxAttempts)
-                    throw;
-
-                var delay = TimeSpan.FromMilliseconds(_options.RetryDelayMilliseconds * attemptCount);
-                _logger?.LogWarning("[Allegro API] Server error. Retrying after {DelayMs}ms (attempt {Attempt}/{Max})", delay.TotalMilliseconds, attemptCount, maxAttempts);
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                // Genuine cancellation requested by the caller - propagate as-is.
-                throw;
-            }
-            catch (HttpRequestException ex)
-            {
-                if (attemptCount >= maxAttempts)
-                    throw new AllegroNetworkException("Network error occurred while communicating with the Allegro API", ex);
-
-                var delay = TimeSpan.FromMilliseconds(_options.RetryDelayMilliseconds * attemptCount);
-                _logger?.LogWarning("[Allegro API] Network error. Retrying after {DelayMs}ms (attempt {Attempt}/{Max})", delay.TotalMilliseconds, attemptCount, maxAttempts);
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TaskCanceledException ex)
-            {
-                // Not caller-requested (handled above) - treat as a request timeout.
-                if (attemptCount >= maxAttempts)
-                    throw new AllegroTimeoutException(
-                        $"Request to the Allegro API timed out after {_options.TimeoutSeconds} seconds",
-                        TimeSpan.FromSeconds(_options.TimeoutSeconds),
-                        ex);
-
-                var delay = TimeSpan.FromMilliseconds(_options.RetryDelayMilliseconds * attemptCount);
-                _logger?.LogWarning("[Allegro API] Request timed out. Retrying after {DelayMs}ms (attempt {Attempt}/{Max})", delay.TotalMilliseconds, attemptCount, maxAttempts);
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not AllegroApiException)
-            {
-                throw new AllegroApiException("Unexpected error occurred", ex);
-            }
-        }
+        using var response = await SendAsync(method, url, cancellationToken, createContent, accept, language, ifMatch)
+            .ConfigureAwait(false);
+        onSuccess?.Invoke(response);
+        return await ReadJsonAsync<T>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<T> HandleResponseAsync<T>(HttpResponseMessage response)
+    /// <summary>Reads JSON without taking ownership of a raw response.</summary>
+    public Task<T> ReadJsonAsync<T>(HttpResponseMessage response) => ReadJsonAsync<T>(response, CancellationToken.None);
+
+    private async Task<T> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        LogResponse(response.StatusCode, content);
-
-        if (response.IsSuccessStatusCode)
-        {
-            if (string.IsNullOrWhiteSpace(content))
-                return default!;
-
-            try
-            {
-                return JsonSerializer.Deserialize<T>(content, _jsonOptions)!;
-            }
-            catch (JsonException ex)
-            {
-                throw new AllegroApiException("Failed to deserialize response", ex);
-            }
-        }
-
-        await ThrowAppropriateException(response, content).ConfigureAwait(false);
-        return default!;
-    }
-
-    /// <summary>
-    /// Read JSON body from HttpResponseMessage and deserialize to T using client's serializer settings.
-    /// </summary>
-    public async Task<T> ReadJsonAsync<T>(HttpResponseMessage response)
-    {
-        var content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(content))
             return default!;
 
@@ -459,119 +247,200 @@ public class AllegroHttpClient : IDisposable
         }
         catch (JsonException ex)
         {
-            throw new AllegroApiException("Failed to deserialize response", ex);
+            throw new AllegroApiException("Failed to deserialize response", ex) { StatusCode = response.StatusCode };
         }
     }
 
-    private async Task HandleResponseAsync(HttpResponseMessage response)
+    // Serialize once even for lazy enumerables, but give each retry fresh, independently owned content.
+    private Func<HttpContent> JsonBody(object? data, string mediaType)
     {
-        var content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        LogResponse(response.StatusCode, content);
+        string? json = null;
+        return () => new StringContent(json ??= JsonSerializer.Serialize(data, _jsonOptions), Encoding.UTF8, mediaType);
+    }
 
-        if (!response.IsSuccessStatusCode)
+    private static Func<HttpContent> BinaryBody(byte[] data, string contentType)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var mediaType = MediaTypeHeaderValue.Parse(contentType);
+        return () => new ByteArrayContent(data) { Headers = { ContentType = mediaType } };
+    }
+
+    private static string BuildUrl(string endpoint, IEnumerable<KeyValuePair<string, string>>? query)
+    {
+        if (query == null)
+            return endpoint;
+        var encoded = string.Join("&", query.Select(pair =>
+            $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"));
+        if (encoded.Length == 0)
+            return endpoint;
+
+        var separator = endpoint.EndsWith('?') || endpoint.EndsWith('&') ? "" : endpoint.Contains('?') ? "&" : "?";
+        return endpoint + separator + encoded;
+    }
+
+    private Uri ResolveEndpoint(string endpoint)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
+        // Validate the resolved URI before HttpClient or the authentication handler attaches a bearer token.
+        var uri = new Uri(_baseAddress, endpoint);
+        var origin = uri.GetLeftPart(UriPartial.Authority);
+        if (uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 ||
+            (origin != _baseAddress.GetLeftPart(UriPartial.Authority) && origin != UploadBaseUrl))
+            throw new ArgumentException("Expected a URL on the configured API or upload host without a fragment.", nameof(endpoint));
+
+        return uri;
+    }
+
+    // Success transfers the response to the caller. Failures are always disposed here, before any retry.
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string endpoint, CancellationToken cancellationToken,
+        Func<HttpContent>? createContent = null, string accept = PublicJson, string? language = null, string? ifMatch = null)
+    {
+        var uri = ResolveEndpoint(endpoint);
+        var allowReplay = method == HttpMethod.Get || method == HttpMethod.Put || method == HttpMethod.Delete
+            || _options.RetryNonIdempotentRequests;
+        for (var attempt = 0; ; attempt++)
         {
-            await ThrowAppropriateException(response, content).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            TimeSpan delay;
+            try
+            {
+                using var request = new HttpRequestMessage(method, uri);
+                request.Headers.Accept.ParseAdd(accept);
+                if (!string.IsNullOrWhiteSpace(_options.AccessToken))
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.AccessToken);
+                // Keep caller-owned clients usable for unrelated requests, even if already in use.
+                if (!_disposeHttpClient)
+                    request.Headers.UserAgent.ParseAdd(_options.UserAgent);
+                var requestLanguage = string.IsNullOrWhiteSpace(language) ? _options.AcceptLanguage : language;
+                if (!string.IsNullOrWhiteSpace(requestLanguage))
+                    request.Headers.AcceptLanguage.ParseAdd(requestLanguage);
+                if (!string.IsNullOrWhiteSpace(ifMatch))
+                {
+                    // Allegro also returns unquoted numeric ASN versions. Preserve those verbatim.
+                    if (ifMatch.All(char.IsAsciiDigit))
+                        request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+                    else
+                        request.Headers.IfMatch.ParseAdd(ifMatch);
+                }
+                request.Content = createContent?.Invoke();
+
+                if (_options.EnableLogging)
+                    _logger?.Log(_options.SdkLogLevel, "[Allegro API] {Method} on {Host}", method, uri.Host);
+
+                using var timeout = _disposeHttpClient ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout?.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
+                var response = await _httpClient.SendAsync(request, timeout?.Token ?? cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (_options.EnableLogging)
+                        _logger?.Log(_options.SdkLogLevel, "[Allegro API] Response {StatusCode}", (int)response.StatusCode);
+                    if (response.IsSuccessStatusCode)
+                        return response;
+
+                    var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    throw CreateException(response, content);
+                }
+                catch
+                {
+                    response.Dispose();
+                    throw;
+                }
+            }
+            catch (AllegroRateLimitException ex) when (attempt < _options.MaxRetryAttempts)
+            {
+                // A 429 is an explicit rejection, unlike a timeout or 5xx after a write.
+                if (ex.RetryAfterSeconds is > int.MaxValue / 1000)
+                    throw;
+                delay = ex.RetryAfterSeconds is int seconds ? TimeSpan.FromSeconds(seconds) : Backoff(attempt);
+            }
+            catch (AllegroServerException ex) when (allowReplay && attempt < _options.MaxRetryAttempts &&
+                ex.StatusCode is HttpStatusCode.InternalServerError or HttpStatusCode.BadGateway
+                    or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+            {
+                if (ex.RetryAfterSeconds is > int.MaxValue / 1000)
+                    throw;
+                delay = ex.RetryAfterSeconds is int seconds ? TimeSpan.FromSeconds(seconds) : Backoff(attempt);
+            }
+            catch (HttpRequestException ex)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!allowReplay || attempt >= _options.MaxRetryAttempts)
+                    throw new AllegroNetworkException("Network error occurred while communicating with the Allegro API", ex);
+                delay = Backoff(attempt);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (!allowReplay || attempt >= _options.MaxRetryAttempts)
+                    throw new AllegroTimeoutException(
+                        $"Request to the Allegro API timed out after {_options.TimeoutSeconds} seconds",
+                        TimeSpan.FromSeconds(_options.TimeoutSeconds), ex);
+                delay = Backoff(attempt);
+            }
+
+            if (_options.EnableLogging)
+                _logger?.LogWarning("[Allegro API] Retrying {Method} in {Delay} ms (retry {Retry}/{Max})",
+                    method, delay.TotalMilliseconds, attempt + 1, _options.MaxRetryAttempts);
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private Task ThrowAppropriateException(HttpResponseMessage response, string content)
+    private TimeSpan Backoff(int attempt) =>
+        TimeSpan.FromMilliseconds(Math.Min(int.MaxValue, (long)_options.RetryDelayMilliseconds << Math.Min(attempt, 31)));
+
+    private AllegroApiException CreateException(HttpResponseMessage response, string content)
     {
         ErrorsHolder? errors = null;
         AuthError? authError = null;
-
         try
         {
             if (!string.IsNullOrWhiteSpace(content))
             {
+                errors = JsonSerializer.Deserialize<ErrorsHolder>(content, _jsonOptions);
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
-                {
                     authError = JsonSerializer.Deserialize<AuthError>(content, _jsonOptions);
-                }
-                else
-                {
-                    errors = JsonSerializer.Deserialize<ErrorsHolder>(content, _jsonOptions);
-                }
             }
         }
         catch (JsonException)
         {
-            // Ignore deserialization errors and use raw content
+            // Gateways can return HTML or text. Keep the HTTP status and never log the raw body.
         }
 
-        var message = errors?.Errors?.FirstOrDefault()?.Message 
-            ?? authError?.ErrorDescription 
-            ?? response.ReasonPhrase 
-            ?? "Unknown error";
-
-        switch (response.StatusCode)
+        var first = errors?.Errors?.FirstOrDefault();
+        var message = new[] { first?.Message, first?.UserMessage, authError?.ErrorDescription, response.ReasonPhrase }
+            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? "Unknown error";
+        var code = string.IsNullOrWhiteSpace(first?.Code) ? authError?.ErrorType : first.Code;
+        AllegroApiException exception = response.StatusCode switch
         {
-            case HttpStatusCode.BadRequest:
-                throw new AllegroBadRequestException(message, errors?.Errors ?? new List<Error>());
-
-            case HttpStatusCode.Unauthorized:
-                throw new AllegroAuthenticationException(
-                    authError?.ErrorDescription ?? "Authentication failed");
-
-            case HttpStatusCode.Forbidden:
-                var errorCode = errors?.Errors?.FirstOrDefault()?.Code;
-                throw new AllegroAuthorizationException(message, errorCode ?? "FORBIDDEN");
-
-            case HttpStatusCode.NotFound:
-                throw new AllegroNotFoundException(message);
-
-            case HttpStatusCode.Conflict:
-                throw new AllegroConflictException(message, 
-                    errors?.Errors?.FirstOrDefault()?.Code ?? "CONFLICT");
-
-            case (HttpStatusCode)422: // Unprocessable Entity
-                throw new AllegroUnprocessableEntityException(message, errors?.Errors ?? new List<Error>());
-
-            case (HttpStatusCode)429: // Too Many Requests
-                int? retryAfter = null;
-                if (response.Headers.TryGetValues("Retry-After", out var retryValues))
-                {
-                    if (int.TryParse(retryValues.FirstOrDefault(), out var seconds))
-                    {
-                        retryAfter = seconds;
-                    }
-                }
-                throw new AllegroRateLimitException(message, retryAfter);
-
-            case HttpStatusCode.InternalServerError:
-            case HttpStatusCode.BadGateway:
-            case HttpStatusCode.ServiceUnavailable:
-            case HttpStatusCode.GatewayTimeout:
-                throw new AllegroServerException(message, response.StatusCode);
-
-            default:
-                throw new AllegroApiException($"Request failed with status {(int)response.StatusCode}: {message}", 
-                    response.StatusCode);
-        }
+            HttpStatusCode.BadRequest => new AllegroBadRequestException(message, errors?.Errors ?? []),
+            HttpStatusCode.Unauthorized => new AllegroAuthenticationException(message),
+            HttpStatusCode.Forbidden => new AllegroAuthorizationException(message, code ?? "FORBIDDEN"),
+            HttpStatusCode.NotFound => new AllegroNotFoundException(message),
+            HttpStatusCode.Conflict => new AllegroConflictException(message, code ?? "CONFLICT"),
+            HttpStatusCode.UnprocessableEntity => new AllegroUnprocessableEntityException(message, errors?.Errors ?? []),
+            HttpStatusCode.TooManyRequests => new AllegroRateLimitException(message, RetryAfterSeconds(response)),
+            >= HttpStatusCode.InternalServerError and < (HttpStatusCode)600 => new AllegroServerException(message, response.StatusCode)
+                { RetryAfterSeconds = RetryAfterSeconds(response) },
+            _ => new AllegroApiException($"Request failed with status {(int)response.StatusCode}: {message}", response.StatusCode)
+        };
+        exception.StatusCode = response.StatusCode;
+        if (!string.IsNullOrWhiteSpace(code))
+            exception.ErrorCode = code;
+        exception.ErrorMetadata = first?.Metadata;
+        return exception;
     }
 
-    private void LogRequest(string method, string url, object? data = null)
+    private static int? RetryAfterSeconds(HttpResponseMessage response)
     {
-        if (!_options.EnableLogging || _logger == null)
-            return;
-
-        _logger.Log(_options.SdkLogLevel, "[Allegro API] {Method} {Url}", method, url);
-        if (data != null)
-            _logger.Log(_options.SdkLogLevel, "[Allegro API] Request body: {Body}", JsonSerializer.Serialize(data, _jsonOptions));
-    }
-
-    private void LogResponse(HttpStatusCode statusCode, string content)
-    {
-        if (!_options.EnableLogging || _logger == null)
-            return;
-
-        _logger.Log(_options.SdkLogLevel, "[Allegro API] Response: {StatusCode} {StatusName}", (int)statusCode, statusCode);
-        if (!string.IsNullOrWhiteSpace(content))
-            _logger.Log(_options.SdkLogLevel, "[Allegro API] Response body: {Body}", content);
+        var retry = response.Headers.RetryAfter;
+        if (retry == null)
+            return null;
+        var delay = retry.Delta ?? (retry.Date!.Value - DateTimeOffset.UtcNow);
+        return (int)Math.Clamp(Math.Ceiling(delay.TotalSeconds), 0, int.MaxValue);
     }
 
     public void Dispose()
     {
         if (_disposeHttpClient)
-            _httpClient?.Dispose();
+            _httpClient.Dispose();
     }
 }

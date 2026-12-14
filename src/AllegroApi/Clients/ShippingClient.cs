@@ -29,6 +29,14 @@ public class ShippingClient
         return _httpClient.GetAsync<ShippingRatesListResponse>("/sale/shipping-rates", null, cancellationToken);
     }
 
+    /// <summary>Filters the list by marketplace ID.</summary>
+    public Task<ShippingRatesListResponse> GetShippingRatesAsync(string marketplace, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(marketplace);
+        return _httpClient.GetAsync<ShippingRatesListResponse>("/sale/shipping-rates",
+            new Dictionary<string, string> { ["marketplace"] = marketplace }, cancellationToken);
+    }
+
     /// <summary>
     /// Creates a new shipping rates set.
     /// Rate limit: 100 requests per 60 seconds.
@@ -39,7 +47,8 @@ public class ShippingClient
     public System.Threading.Tasks.Task<ShippingRatesSet> CreateShippingRatesSetAsync(ShippingRatesSet shippingRatesSet, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(shippingRatesSet);
-        return _httpClient.PostAsync<ShippingRatesSet, ShippingRatesSet>("/sale/shipping-rates", shippingRatesSet, null, cancellationToken);
+        return _httpClient.PostAsync<ShippingRatesSet, ShippingRatesSet>("/sale/shipping-rates",
+            shippingRatesSet with { Features = null }, null, cancellationToken);
     }
 
     /// <summary>
@@ -51,7 +60,7 @@ public class ShippingClient
     public System.Threading.Tasks.Task<ShippingRatesSet> GetShippingRatesSetAsync(string id, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
-        return _httpClient.GetAsync<ShippingRatesSet>($"/sale/shipping-rates/{id}", null, cancellationToken);
+        return _httpClient.GetAsync<ShippingRatesSet>($"/sale/shipping-rates/{AllegroHttpClient.PathSegment(id)}", null, cancellationToken);
     }
 
     /// <summary>
@@ -66,7 +75,8 @@ public class ShippingClient
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(shippingRatesSet);
-        return _httpClient.PutAsync<ShippingRatesSet, ShippingRatesSet>($"/sale/shipping-rates/{id}", shippingRatesSet, null, cancellationToken);
+        return _httpClient.PutAsync<ShippingRatesSet, ShippingRatesSet>($"/sale/shipping-rates/{AllegroHttpClient.PathSegment(id)}",
+            shippingRatesSet with { Features = null }, null, cancellationToken);
     }
 
     /// <summary>
@@ -108,5 +118,13 @@ public class ShippingClient
     public System.Threading.Tasks.Task<DeliveryMethodsResponse> GetDeliveryMethodsAsync(CancellationToken cancellationToken = default)
     {
         return _httpClient.GetAsync<DeliveryMethodsResponse>("/sale/delivery-methods", null, cancellationToken);
+    }
+
+    /// <summary>Filters the list by marketplace ID.</summary>
+    public Task<DeliveryMethodsResponse> GetDeliveryMethodsAsync(string marketplace, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(marketplace);
+        return _httpClient.GetAsync<DeliveryMethodsResponse>("/sale/delivery-methods",
+            new Dictionary<string, string> { ["marketplace"] = marketplace }, cancellationToken);
     }
 }

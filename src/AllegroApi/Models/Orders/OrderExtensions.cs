@@ -67,6 +67,10 @@ public record Carrier
 /// </summary>
 public record FulfillmentUpdateRequest
 {
+    /// <summary>Optional checkout form revision for optimistic concurrency control.</summary>
+    [JsonIgnore]
+    public string? Revision { get; init; }
+
     /// <summary>
     /// New fulfillment status.
     /// </summary>
@@ -79,6 +83,10 @@ public record FulfillmentUpdateRequest
 /// </summary>
 public record OrderInvoicesResponse
 {
+    public string? OrderMode { get; init; }
+    public List<OrderInvoiceLink>? Links { get; init; }
+    public bool? HasExternalInvoices { get; init; }
+
     /// <summary>
     /// List of invoices.
     /// </summary>
@@ -91,6 +99,10 @@ public record OrderInvoicesResponse
 /// </summary>
 public record OrderInvoice
 {
+    public DateTimeOffset? CreatedAt { get; init; }
+    public OrderInvoiceFile? File { get; init; }
+    public string? InvoiceNumber { get; init; }
+
     /// <summary>
     /// Invoice identifier.
     /// </summary>
@@ -101,7 +113,12 @@ public record OrderInvoice
     /// Invoice number.
     /// </summary>
     [JsonPropertyName("number")]
-    public string? Number { get; init; }
+    public string? Number
+    {
+        get => InvoiceNumber ?? _number;
+        init => _number = value;
+    }
+    private readonly string? _number;
 
     /// <summary>
     /// Invoice type.
@@ -139,6 +156,10 @@ public record RefundClaimsResponse
 /// </summary>
 public record RefundClaim
 {
+    public int? Quantity { get; init; }
+    public string? Type { get; init; }
+    public RefundCommission? Commission { get; init; }
+
     /// <summary>
     /// Refund claim identifier.
     /// </summary>
@@ -181,6 +202,9 @@ public record RefundClaim
 /// </summary>
 public record RefundLineItem
 {
+    public int? Quantity { get; init; }
+    public DateTimeOffset? BoughtAt { get; init; }
+
     /// <summary>
     /// Line item identifier.
     /// </summary>
@@ -217,6 +241,8 @@ public record RefundOffer
 /// </summary>
 public record RefundBuyer
 {
+    public string? Id { get; init; }
+
     /// <summary>
     /// Buyer login.
     /// </summary>
@@ -250,12 +276,40 @@ public record CreateRefundClaimRequest
     /// <summary>
     /// Order line item identifier.
     /// </summary>
-    [JsonPropertyName("lineItemId")]
-    public string? LineItemId { get; init; }
+    [JsonIgnore]
+    public string? LineItemId
+    {
+        get => LineItem?.Id;
+        init => LineItem = value == null ? null : new RefundClaimItem(value);
+    }
 
-    /// <summary>
-    /// Refund reason.
-    /// </summary>
-    [JsonPropertyName("reason")]
+    [JsonPropertyName("lineItem")]
+    public RefundClaimItem? LineItem { get; init; }
+
+    /// <summary>Required. Only one claim can be filed for a line item.</summary>
+    [JsonPropertyName("quantity")]
+    public int? Quantity { get; init; }
+
+    /// <summary>Legacy property. Allegro does not accept a reason for a commission claim.</summary>
+    [JsonIgnore]
     public string? Reason { get; init; }
 }
+
+public record RefundClaimItem(string Id);
+
+public record RefundCommission(
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] decimal Amount, string Currency);
+
+public record OrderInvoiceLink(string Id, string Url, DateTimeOffset CreatedAt);
+
+public record OrderInvoiceFile(
+    string Name,
+    DateTimeOffset? UploadedAt,
+    InvoiceSecurityVerification? SecurityVerification,
+    InvoiceVerification? Verification);
+
+public record InvoiceSecurityVerification(string Status, DateTimeOffset? VerifiedAt);
+
+public record InvoiceVerification(string Status, List<InvoiceVerificationDetail>? Details);
+
+public record InvoiceVerificationDetail(string Type, string Code, string Message);

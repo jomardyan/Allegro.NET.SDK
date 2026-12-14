@@ -10,14 +10,20 @@ public record ShipmentCancelCommandDto
     /// <summary>
     /// Command identifier (UUID).
     /// </summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName("commandId")]
     public string? Id { get; init; }
 
     /// <summary>
     /// Shipment identifier to cancel.
     /// </summary>
-    [JsonPropertyName("shipmentId")]
-    public string? ShipmentId { get; init; }
+    [JsonIgnore]
+    public string? ShipmentId
+    {
+        get => Input?.ShipmentId;
+        init => Input = new ShipmentCancelRequestDto(value);
+    }
+
+    public ShipmentCancelRequestDto? Input { get; init; }
 }
 
 /// <summary>
@@ -25,20 +31,22 @@ public record ShipmentCancelCommandDto
 /// </summary>
 public record CancelShipmentCommandStatusDto
 {
+    public string? ShipmentId { get; init; }
+
     /// <summary>
     /// Command identifier.
     /// </summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName("commandId")]
     public string? Id { get; init; }
 
     /// <summary>
-    /// Command status (e.g., "PENDING", "SUCCESS", "FAILED").
+    /// Command status (e.g., "IN_PROGRESS", "SUCCESS", "ERROR").
     /// </summary>
     [JsonPropertyName("status")]
     public string? Status { get; init; }
 
     /// <summary>
-    /// Error details (if status is FAILED).
+    /// Error details (if status is ERROR).
     /// </summary>
     [JsonPropertyName("errors")]
     public List<ErrorDto>? Errors { get; init; }
@@ -49,6 +57,19 @@ public record CancelShipmentCommandStatusDto
 /// </summary>
 public record ShipmentDetailsDto
 {
+    public string? DeliveryMethodId { get; init; }
+    public string? CredentialsId { get; init; }
+    public string? Carrier { get; init; }
+    public string? ReferenceNumber { get; init; }
+    public string? LabelFormat { get; init; }
+    public bool? PickupAvailable { get; init; }
+    public List<string>? Transport { get; init; }
+    public DateTimeOffset? CanceledDate { get; init; }
+    public ShipmentMoneyDto? Insurance { get; init; }
+    public CashOnDeliveryDto? CashOnDelivery { get; init; }
+    public List<string>? AdditionalServices { get; init; }
+    public Dictionary<string, string>? AdditionalProperties { get; init; }
+
     /// <summary>Per-package waybills, including each carrier involved in transportation.</summary>
     [JsonPropertyName("packages")]
     public List<ShipmentPackage>? Packages { get; init; }
@@ -98,11 +119,20 @@ public record ShipmentDetailsDto
     /// <summary>
     /// Creation date and time.
     /// </summary>
-    [JsonPropertyName("createdAt")]
+    [JsonPropertyName("createdDate")]
     public DateTime? CreatedAt { get; init; }
 }
 
-public record ShipmentPackage(string? Waybill, string? Type, List<TransportingInfo>? TransportingInfo);
+public record ShipmentCancelRequestDto(string? ShipmentId);
+
+public record ShipmentPackage(string? Waybill, string? Type, List<TransportingInfo>? TransportingInfo)
+{
+    public DimensionValue? Length { get; init; }
+    public DimensionValue? Width { get; init; }
+    public DimensionValue? Height { get; init; }
+    public WeightValue? Weight { get; init; }
+    public string? TextOnLabel { get; init; }
+}
 
 /// <summary>CarrierWaybill may be empty until the carrier assigns a tracking number.</summary>
 public record TransportingInfo(string CarrierId, string CarrierWaybill);

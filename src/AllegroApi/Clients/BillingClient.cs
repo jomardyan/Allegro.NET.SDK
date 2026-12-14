@@ -43,32 +43,30 @@ public class BillingClient
         int offset = 0,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>
+        var queryParams = new List<KeyValuePair<string, string>>
         {
-            ["limit"] = limit.ToString(),
-            ["offset"] = offset.ToString()
+            new("limit", limit.ToString()),
+            new("offset", offset.ToString())
         };
 
         if (!string.IsNullOrEmpty(marketplaceId))
-            queryParams["marketplaceId"] = marketplaceId;
+            queryParams.Add(new("marketplaceId", marketplaceId));
         if (occurredAtGte.HasValue)
-            queryParams["occurredAt.gte"] = occurredAtGte.Value.ToString("O");
+            queryParams.Add(new("occurredAt.gte", occurredAtGte.Value.ToString("O")));
         if (occurredAtLte.HasValue)
-            queryParams["occurredAt.lte"] = occurredAtLte.Value.ToString("O");
-        if (typeIds != null && typeIds.Count > 0)
+            queryParams.Add(new("occurredAt.lte", occurredAtLte.Value.ToString("O")));
+        if (typeIds != null)
         {
-            for (int i = 0; i < typeIds.Count; i++)
-                queryParams[$"type.id[{i}]"] = typeIds[i];
+            foreach (var value in typeIds)
+                queryParams.Add(new("type.id", value));
         }
         if (!string.IsNullOrEmpty(offerId))
-            queryParams["offer.id"] = offerId;
+            queryParams.Add(new("offer.id", offerId));
         if (!string.IsNullOrEmpty(orderId))
-            queryParams["order.id"] = orderId;
+            queryParams.Add(new("order.id", orderId));
 
-        return _httpClient.GetAsync<BillingEntries>(
-            "/billing/billing-entries",
-            queryParams,
-            cancellationToken);
+        return _httpClient.SendJsonAsync<BillingEntries>(
+            HttpMethod.Get, "/billing/billing-entries", cancellationToken, queryParams);
     }
 
     /// <summary>
@@ -76,13 +74,13 @@ public class BillingClient
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of billing types.</returns>
-    public System.Threading.Tasks.Task<BillingTypesResponse> GetBillingTypesAsync(
+    public async Task<BillingTypesResponse> GetBillingTypesAsync(
         CancellationToken cancellationToken = default)
     {
-        return _httpClient.GetAsync<BillingTypesResponse>(
-            "/billing/billing-types",
-            null,
-            cancellationToken);
+        // Allegro returns an array here, unlike the billing-entries envelope.
+        var types = await _httpClient.GetAsync<List<BillingTypeInfo>>(
+            "/billing/billing-types", null, cancellationToken).ConfigureAwait(false);
+        return new BillingTypesResponse { BillingTypes = types };
     }
 
     /// <summary>
@@ -92,6 +90,7 @@ public class BillingClient
     /// <param name="offset">Number of invoices to skip (default: 0).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of invoices.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<InvoicesList> GetInvoicesAsync(
         int limit = 20,
         int offset = 0,
@@ -109,13 +108,14 @@ public class BillingClient
     /// <param name="invoiceId">The invoice identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Invoice details.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<Invoice> GetInvoiceAsync(
         string invoiceId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(invoiceId);
         return _httpClient.GetAsync<Invoice>(
-            $"/billing/invoices/{invoiceId}",
+            $"/billing/invoices/{AllegroHttpClient.PathSegment(invoiceId)}",
             null,
             cancellationToken);
     }

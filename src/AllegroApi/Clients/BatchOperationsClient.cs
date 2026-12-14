@@ -22,7 +22,7 @@ public class BatchOperationsClient
     }
 
     /// <summary>
-    /// Modifies multiple offers at once (names, descriptions, images, stock).
+    /// Applies one change, such as a delivery setting, to the selected offers.
     /// Rate limit: 250,000 offer changes per hour or 9,000 offer changes per minute per user.
     /// </summary>
     /// <param name="commandId">Unique command identifier (use to track command status).</param>
@@ -36,8 +36,10 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         ArgumentNullException.ThrowIfNull(command);
+        if (command.Offers != null)
+            throw new ArgumentException("Use Modification and OfferCriteria for a shared change. Edit individual offers for per-offer fields.", nameof(command));
         return _httpClient.PutAsync<OfferChangeCommand, GeneralReport>(
-            $"/sale/offer-modification-commands/{commandId}",
+            $"/sale/offer-modification-commands/{AllegroHttpClient.PathSegment(commandId)}",
             command,
             null,
             cancellationToken);
@@ -56,7 +58,7 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<GeneralReport>(
-            $"/sale/offer-modification-commands/{commandId}",
+            $"/sale/offer-modification-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -85,7 +87,7 @@ public class BatchOperationsClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<TaskReport>(
-            $"/sale/offer-modification-commands/{commandId}/tasks",
+            $"/sale/offer-modification-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -105,8 +107,22 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         ArgumentNullException.ThrowIfNull(command);
+        if (command.Offers is { } offers)
+        {
+            var price = offers.FirstOrDefault()?.BuyNowPrice;
+            if (command.Modification != null || command.OfferCriteria != null ||
+                price?.Amount == null || string.IsNullOrWhiteSpace(price.Currency) ||
+                offers.Any(o => string.IsNullOrWhiteSpace(o?.Id) || o.BuyNowPrice != price))
+                throw new ArgumentException("Provide one common price and valid offer IDs. Use CreateOfferBulkModificationCommandAsync for different prices.", nameof(command));
+            command = command with
+            {
+                Offers = null,
+                Modification = new("FIXED_PRICE", price),
+                OfferCriteria = Criteria(offers.Select(o => o.Id!))
+            };
+        }
         return _httpClient.PutAsync<OfferPriceChangeCommand, GeneralReport>(
-            $"/sale/offer-price-change-commands/{commandId}",
+            $"/sale/offer-price-change-commands/{AllegroHttpClient.PathSegment(commandId)}",
             command,
             null,
             cancellationToken);
@@ -125,7 +141,7 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<GeneralReport>(
-            $"/sale/offer-price-change-commands/{commandId}",
+            $"/sale/offer-price-change-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -154,7 +170,7 @@ public class BatchOperationsClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<TaskReport>(
-            $"/sale/offer-price-change-commands/{commandId}/tasks",
+            $"/sale/offer-price-change-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -174,8 +190,21 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         ArgumentNullException.ThrowIfNull(command);
+        if (command.Offers is { } offers)
+        {
+            var quantity = offers.FirstOrDefault()?.Stock?.Available;
+            if (command.Modification != null || command.OfferCriteria != null || quantity == null ||
+                offers.Any(o => string.IsNullOrWhiteSpace(o?.Id) || o.Stock?.Available != quantity))
+                throw new ArgumentException("Provide one common quantity and valid offer IDs. Use CreateOfferBulkModificationCommandAsync for different quantities.", nameof(command));
+            command = command with
+            {
+                Offers = null,
+                Modification = new("FIXED", quantity.Value),
+                OfferCriteria = Criteria(offers.Select(o => o.Id!))
+            };
+        }
         return _httpClient.PutAsync<OfferQuantityChangeCommand, GeneralReport>(
-            $"/sale/offer-quantity-change-commands/{commandId}",
+            $"/sale/offer-quantity-change-commands/{AllegroHttpClient.PathSegment(commandId)}",
             command,
             null,
             cancellationToken);
@@ -194,7 +223,7 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<GeneralReport>(
-            $"/sale/offer-quantity-change-commands/{commandId}",
+            $"/sale/offer-quantity-change-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -223,10 +252,13 @@ public class BatchOperationsClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<TaskReport>(
-            $"/sale/offer-quantity-change-commands/{commandId}/tasks",
+            $"/sale/offer-quantity-change-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
+
+    private static List<Models.Offers.OfferCriterion> Criteria(IEnumerable<string> ids) =>
+        [new() { Offers = ids.Select(id => new Models.Offers.OfferIdReference { Id = id }).ToList() }];
 
     #region Price Automation Commands
 
@@ -262,7 +294,7 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<GeneralReport>(
-            $"/sale/offer-price-automation-commands/{commandId}",
+            $"/sale/offer-price-automation-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -291,7 +323,7 @@ public class BatchOperationsClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<TaskReport>(
-            $"/sale/offer-price-automation-commands/{commandId}/tasks",
+            $"/sale/offer-price-automation-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -311,11 +343,8 @@ public class BatchOperationsClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return _httpClient.PostAsync<OfferBulkChangeCommand, OfferBulkModificationReport>(
-            "/sale/offer-bulk-modification-commands",
-            command,
-            null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<OfferBulkModificationReport>(
+            HttpMethod.Post, "/sale/offer-bulk-modification-commands", cancellationToken, body: command);
     }
 
     /// <summary>
@@ -330,7 +359,7 @@ public class BatchOperationsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<OfferBulkModificationReport>(
-            $"/sale/offer-bulk-modification-commands/{commandId}",
+            $"/sale/offer-bulk-modification-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -357,7 +386,7 @@ public class BatchOperationsClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<OfferBulkModificationTaskReport>(
-            $"/sale/offer-bulk-modification-commands/{commandId}/tasks",
+            $"/sale/offer-bulk-modification-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }

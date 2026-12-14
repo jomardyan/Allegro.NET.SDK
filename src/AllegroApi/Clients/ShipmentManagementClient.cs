@@ -47,9 +47,9 @@ public class ShipmentManagementClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return _httpClient.PostAsync<ShipmentCreateCommandDto, ShipmentCreateCommandDto>(
+        return _httpClient.PostAsync<object, ShipmentCreateCommandDto>(
             "/shipment-management/shipments/create-commands",
-            command,
+            new { commandId = command.Id, input = command.ToInput() },
             null,
             cancellationToken);
     }
@@ -67,7 +67,7 @@ public class ShipmentManagementClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<CreateShipmentCommandStatusDto>(
-            $"/shipment-management/shipments/create-commands/{commandId}",
+            $"/shipment-management/shipments/create-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -104,7 +104,7 @@ public class ShipmentManagementClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<CancelShipmentCommandStatusDto>(
-            $"/shipment-management/shipments/cancel-commands/{commandId}",
+            $"/shipment-management/shipments/cancel-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -121,16 +121,16 @@ public class ShipmentManagementClient
     {
         ArgumentNullException.ThrowIfNull(shipmentId);
         return _httpClient.GetAsync<ShipmentDetailsDto>(
-            $"/shipment-management/shipments/{shipmentId}",
+            $"/shipment-management/shipments/{AllegroHttpClient.PathSegment(shipmentId)}",
             null,
             cancellationToken);
     }
 
     /// <summary>
     /// Gets shipping labels for one or more shipments.
-    /// Returns labels in binary format (PDF or ZPL depending on the request).
+    /// The format is selected at shipment creation. An empty array indicates HTTP 204.
     /// </summary>
-    /// <param name="request">Label request with shipment IDs and format.</param>
+    /// <param name="request">Shipment IDs and optional PDF layout settings.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Label file in binary format.</returns>
     public System.Threading.Tasks.Task<byte[]> GetShipmentLabelsAsync(
@@ -138,16 +138,12 @@ public class ShipmentManagementClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<LabelRequestDto, byte[]>(
-            "/shipment-management/label",
-            request,
-            null,
-            cancellationToken);
+        return _httpClient.PostBinaryAsync("/shipment-management/label", request, cancellationToken);
     }
 
     /// <summary>
     /// Gets a shipment protocol document for multiple shipments.
-    /// Protocol availability depends on the carrier.
+    /// Protocol availability depends on the carrier. An empty array indicates HTTP 204.
     /// </summary>
     /// <param name="request">Request containing shipment identifiers.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -157,11 +153,7 @@ public class ShipmentManagementClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<ShipmentIdsDto, byte[]>(
-            "/shipment-management/protocol",
-            request,
-            null,
-            cancellationToken);
+        return _httpClient.PostBinaryAsync("/shipment-management/protocol", request, cancellationToken);
     }
 
     /// <summary>
@@ -176,9 +168,9 @@ public class ShipmentManagementClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<PickupProposalsRequestDto, List<PickupProposalsResponseDto>>(
+        return _httpClient.PostAsync<object, List<PickupProposalsResponseDto>>(
             "/shipment-management/pickup-proposals",
-            request,
+            new { request.ShipmentIds, request.ReadyDate, address = request.Address?.ToAddress() },
             null,
             cancellationToken);
     }
@@ -195,9 +187,9 @@ public class ShipmentManagementClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return _httpClient.PostAsync<PickupCreateCommandDto, PickupCreateCommandDto>(
+        return _httpClient.PostAsync<object, PickupCreateCommandDto>(
             "/shipment-management/pickups/create-commands",
-            command,
+            new { commandId = command.Id, input = command.ToInput() },
             null,
             cancellationToken);
     }
@@ -215,7 +207,7 @@ public class ShipmentManagementClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<CreatePickupCommandStatusDto>(
-            $"/shipment-management/pickups/create-commands/{commandId}",
+            $"/shipment-management/pickups/create-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -232,7 +224,7 @@ public class ShipmentManagementClient
     {
         ArgumentNullException.ThrowIfNull(pickupId);
         return _httpClient.GetAsync<PickupDto>(
-            $"/shipment-management/pickups/{pickupId}",
+            $"/shipment-management/pickups/{AllegroHttpClient.PathSegment(pickupId)}",
             null,
             cancellationToken);
     }
@@ -249,7 +241,7 @@ public class ShipmentManagementClient
     {
         ArgumentNullException.ThrowIfNull(orderId);
         return _httpClient.GetAsync<DeliveryProposalDto>(
-            $"/shipment-management/delivery-proposals/{orderId}",
+            $"/shipment-management/delivery-proposals/{AllegroHttpClient.PathSegment(orderId)}",
             null,
             cancellationToken);
     }

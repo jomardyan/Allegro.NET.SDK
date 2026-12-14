@@ -25,6 +25,10 @@ public record ClassifiedResponse
 /// </summary>
 public record ClassifiedPackage
 {
+    /// <summary>For extra packages only, recreate the package when the offer is republished.</summary>
+    [JsonPropertyName("republish")]
+    public bool? Republish { get; init; }
+
     /// <summary>
     /// Gets the classifieds package ID.
     /// </summary>

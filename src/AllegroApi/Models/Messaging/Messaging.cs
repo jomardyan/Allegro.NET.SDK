@@ -17,11 +17,20 @@ public record MessageThreadsList
     [JsonPropertyName("threads")]
     public List<MessageThread>? Threads { get; init; }
 
-    /// <summary>
-    /// Total count of threads.
-    /// </summary>
+    [JsonPropertyName("offset")]
+    public int? Offset { get; init; }
+
+    [JsonPropertyName("limit")]
+    public int? Limit { get; init; }
+
+    /// <summary>Number of threads returned on this page.</summary>
     [JsonPropertyName("count")]
-    public int? Count { get; init; }
+    public int? Count
+    {
+        get => _count ?? Threads?.Count;
+        init => _count = value;
+    }
+    private readonly int? _count;
 }
 
 /// <summary>
@@ -77,7 +86,12 @@ public record MessageThread
     /// Indicates if thread has unread messages.
     /// </summary>
     [JsonPropertyName("unread")]
-    public bool? Unread { get; init; }
+    public bool? Unread
+    {
+        get => !Read ?? _unread;
+        init => _unread = value;
+    }
+    private readonly bool? _unread;
 
     /// <summary>
     /// Thread creation date.
@@ -92,6 +106,12 @@ public record MessageThread
 public record Interlocutor
 {
     public string? Role { get; init; }
+
+    [JsonPropertyName("avatarUrl")]
+    public string? AvatarUrl { get; init; }
+
+    [JsonPropertyName("isInterlocutor")]
+    public bool? IsInterlocutor { get; init; }
 
     /// <summary>
     /// User identifier.
@@ -147,7 +167,12 @@ public record Message
     /// Thread identifier.
     /// </summary>
     [JsonPropertyName("threadId")]
-    public string? ThreadId { get; init; }
+    public string? ThreadId
+    {
+        get => Thread?.Id ?? _threadId;
+        init => _threadId = value;
+    }
+    private readonly string? _threadId;
 
     /// <summary>
     /// Message text content.
@@ -226,8 +251,16 @@ public record SendMessageRequest
     /// <summary>
     /// List of attachment IDs.
     /// </summary>
-    [JsonPropertyName("attachmentIds")]
+    [JsonIgnore]
     public List<string>? AttachmentIds { get; init; }
+
+    /// <summary>Attachment references in Allegro's message format.</summary>
+    [JsonPropertyName("attachments")]
+    public IReadOnlyList<MessageAttachmentId>? Attachments
+    {
+        get => AttachmentIds?.ConvertAll(id => new MessageAttachmentId { Id = id });
+        init => AttachmentIds = value?.Select(attachment => attachment.Id!).ToList();
+    }
 }
 
 /// <summary>
@@ -245,11 +278,20 @@ public record MessagesList
     [JsonPropertyName("messages")]
     public List<Message>? Messages { get; init; }
 
-    /// <summary>
-    /// Total count of messages.
-    /// </summary>
+    [JsonPropertyName("offset")]
+    public int? Offset { get; init; }
+
+    [JsonPropertyName("limit")]
+    public int? Limit { get; init; }
+
+    /// <summary>Number of messages returned on this page.</summary>
     [JsonPropertyName("count")]
-    public int? Count { get; init; }
+    public int? Count
+    {
+        get => _count ?? Messages?.Count;
+        init => _count = value;
+    }
+    private readonly int? _count;
 }
 
 public record MessagePage(string Id);

@@ -43,7 +43,7 @@ public sealed class BetaMessagingClient
     public Task<Message> GetMessageAsync(string messageId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(messageId);
-        return _http.SendBetaAsync<Message>(HttpMethod.Get, $"/messaging/messages/{Uri.EscapeDataString(messageId)}",
+        return _http.SendBetaAsync<Message>(HttpMethod.Get, $"/messaging/messages/{AllegroHttpClient.PathSegment(messageId)}",
             cancellationToken);
     }
 
@@ -52,9 +52,8 @@ public sealed class BetaMessagingClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var body = new { request.Text, attachments = request.AttachmentIds?.Select(id => new { id }) };
         return _http.SendBetaAsync<Message>(HttpMethod.Post, $"{ThreadPath(threadId)}/messages",
-            cancellationToken, body: body);
+            cancellationToken, body: request);
     }
 
     /// <summary>Starts a conversation with a buyer.</summary>
@@ -73,7 +72,7 @@ public sealed class BetaMessagingClient
     private static string ThreadPath(string threadId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
-        return $"/messaging/threads/{Uri.EscapeDataString(threadId)}";
+        return $"/messaging/threads/{AllegroHttpClient.PathSegment(threadId)}";
     }
 
     private static List<KeyValuePair<string, string>> PageQuery(int limit, string? pageId)

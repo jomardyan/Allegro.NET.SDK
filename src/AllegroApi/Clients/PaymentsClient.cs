@@ -25,13 +25,14 @@ public class PaymentsClient
     /// <param name="orderId">The order identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of payment operations.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<PaymentOperationsList> GetPaymentOperationsAsync(
         string orderId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(orderId);
         return _httpClient.GetAsync<PaymentOperationsList>(
-            $"/order/checkout-forms/{orderId}/payments",
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(orderId)}/payments",
             null,
             cancellationToken);
     }
@@ -42,13 +43,14 @@ public class PaymentsClient
     /// <param name="paymentId">The payment identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Payment details.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<PaymentDetailsResponse> GetPaymentAsync(
         string paymentId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paymentId);
         return _httpClient.GetAsync<PaymentDetailsResponse>(
-            $"/payments/{paymentId}",
+            $"/payments/{AllegroHttpClient.PathSegment(paymentId)}",
             null,
             cancellationToken);
     }
@@ -56,7 +58,7 @@ public class PaymentsClient
     /// <summary>
     /// Creates a payment refund.
     /// </summary>
-    /// <param name="request">Refund request with payment ID, amount, and reason.</param>
+    /// <param name="request">Payment and order references, refund reason and charges to refund.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Created refund details.</returns>
     public System.Threading.Tasks.Task<PaymentRefundResponse> CreatePaymentRefundAsync(
@@ -64,11 +66,53 @@ public class PaymentsClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Amount != null)
+            throw new ArgumentException("Specify the items or individual charges to refund. Allegro does not accept a standalone amount.", nameof(request));
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.PaymentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.OrderId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.CommandId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Reason);
         return _httpClient.PostAsync<CreatePaymentRefundRequest, PaymentRefundResponse>(
             "/payments/refunds",
             request,
             null,
             cancellationToken);
+    }
+
+    /// <summary>Lists refunds and their current status, optionally filtered by order or payment.</summary>
+    public Task<PaymentRefundsResponse> GetPaymentRefundsAsync(
+        string? id = null,
+        string? paymentId = null,
+        string? orderId = null,
+        DateTimeOffset? occurredAtGte = null,
+        DateTimeOffset? occurredAtLte = null,
+        IEnumerable<string>? statuses = null,
+        int limit = 50,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<KeyValuePair<string, string>>
+        {
+            new("limit", limit.ToString()),
+            new("offset", offset.ToString())
+        };
+        if (!string.IsNullOrEmpty(id))
+            query.Add(new("id", id));
+        if (!string.IsNullOrEmpty(paymentId))
+            query.Add(new("payment.id", paymentId));
+        if (!string.IsNullOrEmpty(orderId))
+            query.Add(new("order.id", orderId));
+        if (occurredAtGte.HasValue)
+            query.Add(new("occurredAt.gte", occurredAtGte.Value.UtcDateTime.ToString("O")));
+        if (occurredAtLte.HasValue)
+            query.Add(new("occurredAt.lte", occurredAtLte.Value.UtcDateTime.ToString("O")));
+        if (statuses != null)
+        {
+            foreach (var status in statuses)
+                query.Add(new("status", status));
+        }
+        return _httpClient.SendJsonAsync<PaymentRefundsResponse>(
+            HttpMethod.Get, "/payments/refunds", cancellationToken, query);
     }
 
     /// <summary>
@@ -101,38 +145,36 @@ public class PaymentsClient
         int offset = 0,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>
+        var queryParams = new List<KeyValuePair<string, string>>
         {
-            ["limit"] = limit.ToString(),
-            ["offset"] = offset.ToString()
+            new("limit", limit.ToString()),
+            new("offset", offset.ToString())
         };
 
         if (!string.IsNullOrEmpty(walletType))
-            queryParams["wallet.type"] = walletType;
+            queryParams.Add(new("wallet.type", walletType));
         if (!string.IsNullOrEmpty(walletPaymentOperator))
-            queryParams["wallet.paymentOperator"] = walletPaymentOperator;
+            queryParams.Add(new("wallet.paymentOperator", walletPaymentOperator));
         if (!string.IsNullOrEmpty(paymentId))
-            queryParams["payment.id"] = paymentId;
+            queryParams.Add(new("payment.id", paymentId));
         if (!string.IsNullOrEmpty(participantLogin))
-            queryParams["participant.login"] = participantLogin;
+            queryParams.Add(new("participant.login", participantLogin));
         if (occurredAtGte.HasValue)
-            queryParams["occurredAt.gte"] = occurredAtGte.Value.ToString("O");
+            queryParams.Add(new("occurredAt.gte", occurredAtGte.Value.ToString("O")));
         if (occurredAtLte.HasValue)
-            queryParams["occurredAt.lte"] = occurredAtLte.Value.ToString("O");
-        if (groups != null && groups.Count > 0)
+            queryParams.Add(new("occurredAt.lte", occurredAtLte.Value.ToString("O")));
+        if (groups != null)
         {
-            for (int i = 0; i < groups.Count; i++)
-                queryParams[$"group[{i}]"] = groups[i];
+            foreach (var value in groups)
+                queryParams.Add(new("group", value));
         }
         if (!string.IsNullOrEmpty(marketplaceId))
-            queryParams["marketplaceId"] = marketplaceId;
+            queryParams.Add(new("marketplaceId", marketplaceId));
         if (!string.IsNullOrEmpty(currency))
-            queryParams["currency"] = currency;
+            queryParams.Add(new("currency", currency));
 
-        return _httpClient.GetAsync<PaymentOperationsHistory>(
-            "/payments/payment-operations",
-            queryParams,
-            cancellationToken);
+        return _httpClient.SendJsonAsync<PaymentOperationsHistory>(
+            HttpMethod.Get, "/payments/payment-operations", cancellationToken, queryParams);
     }
 
     /// <summary>
@@ -141,13 +183,14 @@ public class PaymentsClient
     /// <param name="operationId">Operation identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Payment operation details.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<PaymentOperationHistory> GetPaymentOperationAsync(
         string operationId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operationId);
         return _httpClient.GetAsync<PaymentOperationHistory>(
-            $"/payments/payment-operations/{operationId}",
+            $"/payments/payment-operations/{AllegroHttpClient.PathSegment(operationId)}",
             null,
             cancellationToken);
     }
@@ -159,6 +202,7 @@ public class PaymentsClient
     /// <param name="request">Refund request details.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Created refund.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<PaymentRefundResponse> RefundPaymentOperationAsync(
         string operationId,
         CreatePaymentRefundRequest request,
@@ -166,9 +210,9 @@ public class PaymentsClient
     {
         ArgumentNullException.ThrowIfNull(operationId);
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<CreatePaymentRefundRequest, PaymentRefundResponse>(
-            $"/payments/payment-operations/{operationId}/refund",
-            request,
+        return _httpClient.PostAsync<object, PaymentRefundResponse>(
+            $"/payments/payment-operations/{AllegroHttpClient.PathSegment(operationId)}/refund",
+            new { request.PaymentId, request.Amount, request.Reason },
             null,
             cancellationToken);
     }

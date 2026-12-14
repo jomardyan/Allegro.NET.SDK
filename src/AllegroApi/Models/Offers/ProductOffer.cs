@@ -8,6 +8,14 @@ namespace AllegroApi.Models.Offers;
 /// </summary>
 public class SaleProductOfferRequestV1
 {
+    public string? Name { get; set; }
+    public Category? Category { get; set; }
+    public Description? Description { get; set; }
+
+    public OfferTaxSettings? TaxSettings { get; set; }
+    public List<OfferAttachmentReference>? Attachments { get; set; }
+    public string? Language { get; set; }
+
     [JsonPropertyName("images")]
     public List<string>? Images { get; set; }
 
@@ -62,6 +70,10 @@ public class SaleProductOfferRequestV1
 /// </summary>
 public class SaleProductOfferPatchRequestV1
 {
+    public OfferTaxSettings? TaxSettings { get; set; }
+    public List<OfferAttachmentReference>? Attachments { get; set; }
+    public string? Language { get; set; }
+
     [JsonPropertyName("aiCoCreatedContent")]
     public Images.AiCoCreatedContent? AiCoCreatedContent { get; set; }
 
@@ -132,6 +144,27 @@ public class SaleProductOfferPatchRequestV1
 /// </summary>
 public class SaleProductOfferResponseV1
 {
+    public List<Parameter>? Parameters { get; set; }
+    public AfterSalesServices? AfterSalesServices { get; set; }
+    public B2B? B2B { get; set; }
+    public List<Error>? Warnings { get; set; }
+    public string? Name { get; set; }
+    public Category? Category { get; set; }
+    public Description? Description { get; set; }
+    public List<string>? Images { get; set; }
+    public SellingMode? SellingMode { get; set; }
+    public Stock? Stock { get; set; }
+    public Publication? Publication { get; set; }
+    public Delivery? Delivery { get; set; }
+    public External? External { get; set; }
+    public Location? Location { get; set; }
+    public DateTimeOffset? CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    public OfferTaxSettings? TaxSettings { get; set; }
+    public List<OfferAttachmentReference>? Attachments { get; set; }
+    public string? Language { get; set; }
+
     [JsonPropertyName("productSet")]
     public List<ProductSetResponse>? ProductSet { get; set; }
 
@@ -147,6 +180,12 @@ public class SaleProductOfferResponseV1
 
 public class ProductSet
 {
+    public OfferResponsiblePerson? ResponsiblePerson { get; set; }
+    public OfferResponsibleProducer? ResponsibleProducer { get; set; }
+    public OfferSafetyInformation? SafetyInformation { get; set; }
+    [JsonPropertyName("marketedBeforeGPSRObligation")]
+    public bool? MarketedBeforeGpsrObligation { get; set; }
+
     [JsonPropertyName("composition")]
     public ProductComposition? Composition { get; set; }
 
@@ -169,6 +208,13 @@ public class ProductSet
 
 public class ProductIdentifier
 {
+    /// <summary>GTIN or MPN when supplying an external identifier in Id.</summary>
+    public string? IdType { get; set; }
+    public string? Name { get; set; }
+    public Category? Category { get; set; }
+    public List<string>? Images { get; set; }
+    public List<Parameter>? Parameters { get; set; }
+
     [JsonPropertyName("id")]
     public string? Id { get; set; }
 
@@ -253,8 +299,16 @@ public class ValidationWarning
 /// </summary>
 public class SaleProductOfferStatusResponse
 {
+    public OfferIdReference? Offer { get; set; }
+    public OfferOperation? Operation { get; set; }
+
     [JsonPropertyName("status")]
-    public string Status { get; set; } = string.Empty;
+    public string Status
+    {
+        get => Operation?.Status ?? _status;
+        set => _status = value;
+    }
+    private string _status = string.Empty;
 
     [JsonPropertyName("errors")]
     public List<Error> Errors { get; set; } = new();
@@ -265,11 +319,20 @@ public class SaleProductOfferStatusResponse
 /// </summary>
 public class SalePartialProductOfferResponse
 {
+    public string? Id { get; set; }
+    public PartialSellingMode? SellingMode { get; set; }
+    public Dictionary<string, PartialOfferMarketplace>? AdditionalMarketplaces { get; set; }
+
     [JsonPropertyName("stock")]
     public Stock? Stock { get; set; }
 
     [JsonPropertyName("price")]
-    public Money? Price { get; set; }
+    public Money? Price
+    {
+        get => SellingMode?.Price ?? _price;
+        set => _price = value;
+    }
+    private Money? _price;
 }
 
 public record ProductQuantity(int Value);
@@ -286,6 +349,31 @@ public record ProductSetResponse(
     ProductIdentifier? Product,
     ProductQuantity? Quantity,
     ProductCompositionResponse? Composition,
-    List<ProductDeposit>? Deposits);
+    List<ProductDeposit>? Deposits)
+{
+    public OfferResponsiblePerson? ResponsiblePerson { get; init; }
+    public OfferResponsibleProducer? ResponsibleProducer { get; init; }
+    public OfferSafetyInformation? SafetyInformation { get; init; }
+    [JsonPropertyName("marketedBeforeGPSRObligation")]
+    public bool? MarketedBeforeGpsrObligation { get; init; }
+}
 
 public record ProductCompositionResponse(string? Mode, List<CompositionComponent>? Components);
+
+public record OfferAttachmentReference(string Id);
+
+public record OfferOperation(string Id, string Status, DateTimeOffset? StartedAt);
+
+public record PartialSellingMode(Money? Price);
+
+public record PartialOfferMarketplace(PartialSellingMode? SellingMode);
+
+public record OfferResponsiblePerson(string? Id = null, string? Name = null);
+
+public record OfferResponsibleProducer(string? Type = null, string? Id = null, string? Name = null);
+
+public record OfferSafetyInformation(string Type, string? Description = null, List<OfferAttachmentReference>? Attachments = null);
+
+public record OfferTaxSettings(List<OfferTaxRate>? Rates = null, string? Subject = null, string? Exemption = null);
+
+public record OfferTaxRate(string Rate, string CountryCode);

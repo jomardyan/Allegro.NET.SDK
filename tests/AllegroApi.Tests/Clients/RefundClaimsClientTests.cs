@@ -102,7 +102,7 @@ public class RefundClaimsClientTests : IDisposable
         var request = new CreateRefundClaimRequest
         {
             LineItemId = "line-item-123",
-            Reason = "DAMAGED"
+            Quantity = 1
         };
         var expectedClaim = new RefundClaim { Id = "claim3", Status = "IN_PROGRESS" };
         SetupHttpResponse(HttpStatusCode.Created, expectedClaim);

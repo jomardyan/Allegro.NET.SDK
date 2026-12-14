@@ -21,7 +21,9 @@ public sealed class StaticTokenProvider : IAllegroTokenProvider
 
     /// <inheritdoc />
     public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult(_accessToken);
+        => cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<string>(cancellationToken)
+            : Task.FromResult(_accessToken);
 
     /// <inheritdoc />
     public void Invalidate()

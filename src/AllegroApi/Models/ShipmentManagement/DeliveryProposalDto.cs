@@ -31,6 +31,8 @@ public record DeliveryProposalDto
 /// </summary>
 public record ShipmentCreateRequestDto
 {
+    public Dictionary<string, string>? AdditionalProperties { get; init; }
+
     /// <summary>Delivery method identifier.</summary>
     [JsonPropertyName("deliveryMethodId")]
     public string? DeliveryMethodId { get; init; }
@@ -153,6 +155,7 @@ public record DimensionValue
 {
     /// <summary>Numeric value.</summary>
     [JsonPropertyName("value")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public decimal? Value { get; init; }
 
     /// <summary>Unit (CENTIMETER).</summary>
@@ -165,6 +168,7 @@ public record WeightValue
 {
     /// <summary>Numeric value.</summary>
     [JsonPropertyName("value")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public decimal? Value { get; init; }
 
     /// <summary>Unit (KILOGRAMS).</summary>
@@ -245,6 +249,8 @@ public record DeliveryOptionDto
 /// <summary>Limits for a delivery option.</summary>
 public record DeliveryOptionLimitsDto
 {
+    public DeliveryDimensions? Dimensions { get; init; }
+
     /// <summary>Maximum cash-on-delivery amount.</summary>
     [JsonPropertyName("cashOnDelivery")]
     public ShipmentMoneyDto? CashOnDelivery { get; init; }
@@ -297,3 +303,5 @@ public record DeliveryAdditionalPropertyDto
     [JsonPropertyName("readOnly")]
     public bool? ReadOnly { get; init; }
 }
+
+public record DeliveryDimensions(DimensionValue? Length, DimensionValue? Width, DimensionValue? Height);

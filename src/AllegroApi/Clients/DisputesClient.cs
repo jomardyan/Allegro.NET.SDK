@@ -1,14 +1,15 @@
 using AllegroApi.Http;
 using AllegroApi.Models.Disputes;
+using AllegroApi.Models.PostPurchaseIssues;
 
 namespace AllegroApi.Clients;
 
 /// <summary>
-/// Client for managing disputes and issues.
+/// Compatibility view of disputes managed through the post-purchase issues API.
 /// </summary>
 public class DisputesClient
 {
-    private readonly AllegroHttpClient _httpClient;
+    private readonly PostPurchaseIssuesClient _issues;
 
     /// <summary>
     /// Initializes a new instance of the DisputesClient class.
@@ -16,7 +17,7 @@ public class DisputesClient
     /// <param name="httpClient">The HTTP client for API communication.</param>
     public DisputesClient(AllegroHttpClient httpClient)
     {
-        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _issues = new PostPurchaseIssuesClient(httpClient);
     }
 
     /// <summary>
@@ -26,15 +27,16 @@ public class DisputesClient
     /// <param name="offset">Number of disputes to skip (default: 0).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of disputes.</returns>
-    public System.Threading.Tasks.Task<DisputesList> GetDisputesAsync(
+    public async Task<DisputesList> GetDisputesAsync(
         int limit = 20,
         int offset = 0,
         CancellationToken cancellationToken = default)
     {
-        return _httpClient.GetAsync<DisputesList>(
-            $"/sale/disputes?limit={limit}&offset={offset}",
-            null,
-            cancellationToken);
+        var page = await _issues.GetIssuesAsync(limit: limit, offset: offset,
+            statuses: ["DISPUTE_ONGOING", "DISPUTE_CLOSED", "DISPUTE_UNRESOLVED"],
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var disputes = page.Issues?.ConvertAll(ToDispute);
+        return new DisputesList { Disputes = disputes, Count = disputes?.Count };
     }
 
     /// <summary>
@@ -43,32 +45,28 @@ public class DisputesClient
     /// <param name="disputeId">The dispute identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Dispute details.</returns>
-    public System.Threading.Tasks.Task<Dispute> GetDisputeAsync(
+    public async Task<Dispute> GetDisputeAsync(
         string disputeId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(disputeId);
-        return _httpClient.GetAsync<Dispute>(
-            $"/sale/disputes/{disputeId}",
-            null,
-            cancellationToken);
+        return ToDispute(await _issues.GetIssueAsync(disputeId, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
-    /// Gets messages in a dispute.
+    /// Gets up to 100 messages. Use PostPurchaseIssues.GetIssueChatAsync for explicit pagination.
     /// </summary>
     /// <param name="disputeId">The dispute identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of dispute messages.</returns>
-    public System.Threading.Tasks.Task<DisputeMessagesList> GetDisputeMessagesAsync(
+    public async Task<DisputeMessagesList> GetDisputeMessagesAsync(
         string disputeId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(disputeId);
-        return _httpClient.GetAsync<DisputeMessagesList>(
-            $"/sale/disputes/{disputeId}/messages",
-            null,
-            cancellationToken);
+        var chat = await _issues.GetIssueChatAsync(disputeId, limit: 100,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return new DisputeMessagesList { Messages = chat.Chat?.ConvertAll(ToMessage) };
     }
 
     /// <summary>
@@ -78,17 +76,40 @@ public class DisputesClient
     /// <param name="request">Message content.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Created message.</returns>
-    public System.Threading.Tasks.Task<DisputeMessage> SendDisputeMessageAsync(
+    public async Task<DisputeMessage> SendDisputeMessageAsync(
         string disputeId,
         SendDisputeMessageRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(disputeId);
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<SendDisputeMessageRequest, DisputeMessage>(
-            $"/sale/disputes/{disputeId}/messages",
-            request,
-            null,
-            cancellationToken);
+        var message = await _issues.AddMessageToIssueAsync(disputeId,
+            new AddIssueMessageRequest { Text = request.Text, Attachments = request.Attachments },
+            cancellationToken).ConfigureAwait(false);
+        return ToMessage(message);
     }
+
+    private static Dispute ToDispute(PostPurchaseIssue issue) => new()
+    {
+        Id = issue.Id,
+        CheckoutFormId = issue.CheckoutForm?.Id,
+        Type = issue.Type,
+        Status = issue.CurrentState?.Status,
+        Reason = issue.Reason?.Type ?? issue.Subject,
+        CreatedAt = issue.OpenedDate,
+        Buyer = issue.Buyer == null ? null : new DisputeParty { Id = issue.Buyer.Id, Login = issue.Buyer.Login }
+    };
+
+    private static DisputeMessage ToMessage(IssueMessage message) => new()
+    {
+        Id = message.Id,
+        Text = message.Text,
+        Author = message.Author == null ? null : new DisputeParty { Login = message.Author.Login, Role = message.Author.Role },
+        CreatedAt = message.CreatedAt,
+        Attachments = message.Attachments?.ConvertAll(file => new DisputeAttachment
+        {
+            FileName = file.FileName,
+            Url = file.Url
+        })
+    };
 }

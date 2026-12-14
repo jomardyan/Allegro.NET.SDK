@@ -25,6 +25,8 @@ public record ShippingRateSummary
 
 public record ShippingRateFeatures
 {
+    public bool? IsFulfillment { get; init; }
+
     [JsonPropertyName("managedByAllegro")]
     public bool? ManagedByAllegro { get; init; }
 }
@@ -37,6 +39,8 @@ public record MarketplaceReference
 
 public record ShippingRatesSet
 {
+    public ShippingRateFeatures? Features { get; init; }
+
     /// <summary>PHYSICAL or ELECTRONIC. Required when creating or updating a set.</summary>
     [JsonPropertyName("type")]
     public string? Type { get; init; }
@@ -209,6 +213,12 @@ public record DeliveryMethodsResponse
 
 public record DeliveryMethod
 {
+    public List<string>? Marketplaces { get; init; }
+    public bool? AllegroEndorsed { get; init; }
+    public string? DispatchCountry { get; init; }
+    public string? DestinationCountry { get; init; }
+    public ShippingRatesConstraints? ShippingRatesConstraints { get; init; }
+
     [JsonPropertyName("id")]
     public string? Id { get; init; }
 
@@ -234,3 +244,14 @@ public record ShippingTime
 public record ShippingPackageWeight(string Value, string Unit);
 
 public record ShippingRateTime(string From, string To);
+
+public record ShippingRatesConstraints(
+    bool? Allowed,
+    ShippingQuantityConstraint? MaxQuantityPerPackage,
+    ShippingWeightConstraint? MaxPackageWeight,
+    ShippingPriceConstraint? FirstItemRate,
+    ShippingTimeConstraint? ShippingTime);
+public record ShippingQuantityConstraint(int? Max);
+public record ShippingWeightConstraint(bool? Supported, string? Min, string? Max, string? Unit);
+public record ShippingPriceConstraint(string? Min, string? Max, string? Currency);
+public record ShippingTimeConstraint(ShippingRateTime? Default, bool? Customizable);

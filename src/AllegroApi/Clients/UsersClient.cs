@@ -31,7 +31,7 @@ public class UsersClient
     {
         ArgumentNullException.ThrowIfNull(userId);
         return _httpClient.GetAsync<RatingSummary>(
-            $"/users/{userId}/ratings-summary",
+            $"/users/{AllegroHttpClient.PathSegment(userId)}/ratings-summary",
             null,
             cancellationToken);
     }
@@ -42,13 +42,14 @@ public class UsersClient
     /// <param name="userId">The user identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>User information.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<UserInfo> GetUserInfoAsync(
         string userId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(userId);
         return _httpClient.GetAsync<UserInfo>(
-            $"/users/{userId}",
+            $"/users/{AllegroHttpClient.PathSegment(userId)}",
             null,
             cancellationToken);
     }
@@ -60,6 +61,7 @@ public class UsersClient
     /// <param name="userId">The user identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>User information.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<UserInfo> GetUserAsync(
         string userId,
         CancellationToken cancellationToken = default)
@@ -76,6 +78,7 @@ public class UsersClient
     /// <param name="offset">Number of ratings to skip (default: 0).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of ratings.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public System.Threading.Tasks.Task<UserRatingsList> GetUserRatingsListAsync(
         string userId,
         bool? recommended = null,
@@ -95,7 +98,7 @@ public class UsersClient
             queryParams["recommended"] = recommended.Value.ToString().ToLower();
 
         return _httpClient.GetAsync<UserRatingsList>(
-            $"/users/{userId}/ratings",
+            $"/users/{AllegroHttpClient.PathSegment(userId)}/ratings",
             queryParams,
             cancellationToken);
     }
@@ -130,7 +133,7 @@ public class UsersClient
     {
         ArgumentNullException.ThrowIfNull(ratingId);
         return _httpClient.GetAsync<UserRating>(
-            $"/sale/user-ratings/{ratingId}",
+            $"/sale/user-ratings/{AllegroHttpClient.PathSegment(ratingId)}",
             null,
             cancellationToken);
     }
@@ -142,19 +145,21 @@ public class UsersClient
     /// <param name="ratingId">The rating identifier.</param>
     /// <param name="request">Answer text.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Updated rating with answer.</returns>
-    public System.Threading.Tasks.Task<UserRating> AnswerUserRatingAsync(
+    /// <returns>The rating ID and the answer returned by Allegro.</returns>
+    public async Task<UserRating> AnswerUserRatingAsync(
         string ratingId,
         AnswerRatingRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ratingId);
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<AnswerRatingRequest, UserRating>(
-            $"/sale/user-ratings/{ratingId}/answer",
+        // PUT returns only the new answer, while the public SDK method returns a rating.
+        var answer = await _httpClient.PutAsync<AnswerRatingRequest, RatingAnswer>(
+            $"/sale/user-ratings/{AllegroHttpClient.PathSegment(ratingId)}/answer",
             request,
             null,
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        return new UserRating { Id = ratingId, Answer = answer };
     }
 
     /// <summary>
@@ -172,7 +177,7 @@ public class UsersClient
         ArgumentNullException.ThrowIfNull(ratingId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<RatingRemovalRequest, UserRatingRemoval>(
-            $"/sale/user-ratings/{ratingId}/removal",
+            $"/sale/user-ratings/{AllegroHttpClient.PathSegment(ratingId)}/removal",
             request,
             null,
             cancellationToken);

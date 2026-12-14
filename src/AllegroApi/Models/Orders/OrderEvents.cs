@@ -205,6 +205,8 @@ public record CheckoutFormOrderWaybillResponse
 /// </summary>
 public record CheckoutFormWaybill
 {
+    public List<WaybillLineItem>? LineItems { get; init; }
+
     /// <summary>
     /// Shipment identifier.
     /// </summary>
@@ -283,6 +285,8 @@ public record WaybillLineItem
 /// </summary>
 public record CheckoutFormAddWaybillCreated
 {
+    public List<WaybillLineItem>? LineItems { get; init; }
+
     /// <summary>
     /// Shipment identifier.
     /// </summary>
@@ -491,12 +495,14 @@ public record PickupPointCoordinates
     /// Latitude.
     /// </summary>
     [JsonPropertyName("lat")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public double? Lat { get; init; }
 
     /// <summary>
     /// Longitude.
     /// </summary>
     [JsonPropertyName("lon")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public double? Lon { get; init; }
 }
 

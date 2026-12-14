@@ -14,11 +14,18 @@ public record LabelRequestDto
     public List<string>? ShipmentIds { get; init; }
 
     /// <summary>
-    /// Label format (e.g., "PDF", "ZPL").
+    /// Legacy field. Select PDF or ZPL with ShipmentCreateRequestDto.LabelFormat.
     /// </summary>
-    [JsonPropertyName("format")]
+    [JsonIgnore]
     public string? Format { get; init; }
+
+    /// <summary>PDF page size, A4 or A6.</summary>
+    public string? PageSize { get; init; }
+    public bool? CutLine { get; init; }
+    public LabelSummaryReport? SummaryReport { get; init; }
 }
+
+public record LabelSummaryReport(string Placement, List<string> Fields);
 
 /// <summary>
 /// Request for shipment protocol containing multiple shipments.

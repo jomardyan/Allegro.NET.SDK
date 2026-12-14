@@ -30,9 +30,11 @@ public class ProductClient
         ProductSearchParams searchParams,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation("Searching products");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Searching products");
         
-        if (string.IsNullOrEmpty(searchParams.Ean) && string.IsNullOrEmpty(searchParams.Phrase))
+        ArgumentNullException.ThrowIfNull(searchParams);
+        if (string.IsNullOrWhiteSpace(searchParams.Ean) && string.IsNullOrWhiteSpace(searchParams.Phrase))
         {
             throw new ArgumentException("Either Ean or Phrase parameter is required");
         }
@@ -50,9 +52,10 @@ public class ProductClient
         string productId,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting product {productId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting product");
         return await _httpClient.GetAsync<Product>(
-            $"/sale/products/{productId}",
+            $"/sale/products/{AllegroHttpClient.PathSegment(productId)}",
             null,
             cancellationToken);
     }
@@ -75,15 +78,9 @@ public class ProductClient
         ArgumentNullException.ThrowIfNull(productId);
         ArgumentNullException.ThrowIfNull(request);
 
-        var queryParams = acceptLanguage != null 
-            ? new Dictionary<string, string> { ["Accept-Language"] = acceptLanguage }
-            : null;
-
-        return await _httpClient.PostAsync<ProductChangeProposalRequest, ProductChangeProposalDto>(
-            $"/sale/products/{productId}/change-proposals",
-            request,
-            queryParams,
-            cancellationToken);
+        return await _httpClient.SendJsonAsync<ProductChangeProposalDto>(
+            HttpMethod.Post, $"/sale/products/{AllegroHttpClient.PathSegment(productId)}/change-proposals", cancellationToken,
+            body: request, language: acceptLanguage).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -98,7 +95,7 @@ public class ProductClient
     {
         ArgumentNullException.ThrowIfNull(changeProposalId);
         return await _httpClient.GetAsync<ProductChangeProposalDto>(
-            $"/sale/products/change-proposals/{changeProposalId}",
+            $"/sale/products/change-proposals/{AllegroHttpClient.PathSegment(changeProposalId)}",
             null,
             cancellationToken);
     }
@@ -122,17 +119,12 @@ public class ProductClient
     {
         ArgumentNullException.ThrowIfNull(request);
         
-        _logger?.LogInformation("Proposing new product: {ProductName}", request.Name);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Proposing new product");
 
-        var headers = acceptLanguage != null
-            ? new Dictionary<string, string> { ["Accept-Language"] = acceptLanguage }
-            : null;
-
-        return await _httpClient.PostAsync<ProductProposalsRequest, ProductProposalsResponse>(
-            "/sale/product-proposals",
-            request,
-            headers,
-            cancellationToken);
+        return await _httpClient.SendJsonAsync<ProductProposalsResponse>(
+            HttpMethod.Post, "/sale/product-proposals", cancellationToken,
+            body: request, language: acceptLanguage).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -148,7 +140,8 @@ public class ProductClient
     {
         ArgumentNullException.ThrowIfNull(name);
         
-        _logger?.LogInformation("Getting matching categories for: {Name}", name);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting matching categories");
 
         var queryParams = new Dictionary<string, string>
         {

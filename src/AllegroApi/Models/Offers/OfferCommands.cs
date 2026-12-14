@@ -19,7 +19,7 @@ public class PublicationCommand
     [JsonPropertyName("action")]
     public string Action { get; set; } = string.Empty; // "ACTIVATE", "END"
 
-    [JsonPropertyName("scheduledAt")]
+    [JsonPropertyName("scheduledFor")]
     public DateTime? ScheduledAt { get; set; }
 }
 
@@ -43,6 +43,10 @@ public class OfferIdReference
 /// </summary>
 public class GeneralReport
 {
+    public DateTimeOffset? CreatedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public Summary? TaskCount { get; set; }
+
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -50,7 +54,12 @@ public class GeneralReport
     public string Status { get; set; } = string.Empty;
 
     [JsonPropertyName("summary")]
-    public Summary? Summary { get; set; }
+    public Summary? Summary
+    {
+        get => TaskCount ?? _summary;
+        set => _summary = value;
+    }
+    private Summary? _summary;
 }
 
 public class Summary
@@ -85,8 +94,16 @@ public class TaskReport
 
 public class Task
 {
+    public OfferIdReference? Offer { get; set; }
+    public string? Field { get; set; }
+
     [JsonPropertyName("offerId")]
-    public string OfferId { get; set; } = string.Empty;
+    public string OfferId
+    {
+        get => Offer?.Id ?? _offerId;
+        set => _offerId = value;
+    }
+    private string _offerId = string.Empty;
 
     [JsonPropertyName("status")]
     public string Status { get; set; } = string.Empty;

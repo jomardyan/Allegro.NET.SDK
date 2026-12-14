@@ -63,7 +63,7 @@ public class PriceAutomationClient
     {
         ArgumentNullException.ThrowIfNull(ruleId);
         return _httpClient.GetAsync<AutomaticPricingRuleResponse>(
-            $"/sale/price-automation/rules/{ruleId}",
+            $"/sale/price-automation/rules/{AllegroHttpClient.PathSegment(ruleId)}",
             null,
             cancellationToken);
     }
@@ -83,7 +83,7 @@ public class PriceAutomationClient
         ArgumentNullException.ThrowIfNull(ruleId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<AutomaticPricingRulePutRequest, AutomaticPricingRuleResponse>(
-            $"/sale/price-automation/rules/{ruleId}",
+            $"/sale/price-automation/rules/{AllegroHttpClient.PathSegment(ruleId)}",
             request,
             null,
             cancellationToken);
@@ -100,7 +100,7 @@ public class PriceAutomationClient
     {
         ArgumentNullException.ThrowIfNull(ruleId);
         return _httpClient.DeleteAsync(
-            $"/sale/price-automation/rules/{ruleId}",
+            $"/sale/price-automation/rules/{AllegroHttpClient.PathSegment(ruleId)}",
             null,
             cancellationToken);
     }
@@ -117,7 +117,7 @@ public class PriceAutomationClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<OfferRules>(
-            $"/sale/price-automation/offers/{offerId}/rules",
+            $"/sale/price-automation/offers/{AllegroHttpClient.PathSegment(offerId)}/rules",
             null,
             cancellationToken);
     }

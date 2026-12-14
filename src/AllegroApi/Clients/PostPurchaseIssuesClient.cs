@@ -68,7 +68,7 @@ public class PostPurchaseIssuesClient
     {
         ArgumentNullException.ThrowIfNull(issueId);
         return _httpClient.SendBetaAsync<PostPurchaseIssue>(
-            HttpMethod.Get, $"/sale/issues/{issueId}", cancellationToken);
+            HttpMethod.Get, $"/sale/issues/{AllegroHttpClient.PathSegment(issueId)}", cancellationToken);
     }
 
     /// <summary>
@@ -94,7 +94,7 @@ public class PostPurchaseIssuesClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.SendBetaAsync<IssueChatResponse>(
-            HttpMethod.Get, $"/sale/issues/{issueId}/chat", cancellationToken, queryParams);
+            HttpMethod.Get, $"/sale/issues/{AllegroHttpClient.PathSegment(issueId)}/chat", cancellationToken, queryParams);
     }
 
     /// <summary>
@@ -113,29 +113,34 @@ public class PostPurchaseIssuesClient
         ArgumentNullException.ThrowIfNull(issueId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.SendBetaAsync<IssueMessage>(
-            HttpMethod.Post, $"/sale/issues/{issueId}/message", cancellationToken, body: request);
+            HttpMethod.Post, $"/sale/issues/{AllegroHttpClient.PathSegment(issueId)}/message", cancellationToken, body: request);
     }
 
     /// <summary>
     /// Creates an attachment declaration to receive an upload URL.
     /// Use the URL from the Location response header to upload the file.
     /// </summary>
-    /// <param name="declaration">Attachment declaration with file name and MIME type.</param>
+    /// <param name="declaration">Attachment declaration with file name and size in bytes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Attachment ID and upload URL (in Location header).</returns>
-    public System.Threading.Tasks.Task<IssueAttachmentId> CreateAttachmentDeclarationAsync(
+    public async System.Threading.Tasks.Task<IssueAttachmentId> CreateAttachmentDeclarationAsync(
         IssueAttachmentDeclaration declaration,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(declaration);
-        return _httpClient.SendBetaAsync<IssueAttachmentId>(
-            HttpMethod.Post, "/sale/issues/attachments", cancellationToken, body: declaration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(declaration.FileName);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(declaration.Size);
+        string? uploadUrl = null;
+        var attachment = await _httpClient.SendBetaAsync<IssueAttachmentId>(
+            HttpMethod.Post, "/sale/issues/attachments", cancellationToken, body: declaration,
+            onSuccess: response => uploadUrl = response.Headers.Location?.OriginalString).ConfigureAwait(false);
+        return attachment with { UploadUrl = uploadUrl };
     }
 
     /// <summary>
     /// Uploads the binary content of a previously declared issue attachment.
     /// </summary>
-    /// <param name="attachmentId">The declared attachment identifier.</param>
+    /// <param name="attachmentId">The declaration’s one-time UploadUrl, or the attachment ID for older integrations.</param>
     /// <param name="fileBytes">File content as a byte array.</param>
     /// <param name="contentType">MIME type (image/png, image/gif, image/bmp, image/tiff, image/jpeg or application/pdf).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -146,11 +151,14 @@ public class PostPurchaseIssuesClient
         string contentType,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(attachmentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
         ArgumentNullException.ThrowIfNull(fileBytes);
         ArgumentNullException.ThrowIfNull(contentType);
+        var endpoint = Uri.TryCreate(attachmentId, UriKind.Absolute, out _) || attachmentId.StartsWith('/')
+            ? attachmentId
+            : $"/sale/issues/attachments/{AllegroHttpClient.PathSegment(attachmentId)}";
         return await _httpClient.SendBetaAsync<IssueAttachmentId>(
-            HttpMethod.Put, $"/sale/issues/attachments/{Uri.EscapeDataString(attachmentId)}", cancellationToken,
+            HttpMethod.Put, endpoint, cancellationToken,
             createContent: () =>
             {
                 var file = new ByteArrayContent(fileBytes);
@@ -165,16 +173,13 @@ public class PostPurchaseIssuesClient
     /// <param name="attachmentId">The attachment identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>File content as a byte array.</returns>
-    public async System.Threading.Tasks.Task<byte[]> DownloadAttachmentAsync(
+    public System.Threading.Tasks.Task<byte[]> DownloadAttachmentAsync(
         string attachmentId,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(attachmentId);
-        using var response = await _httpClient.GetRawAsync(
-            $"/sale/issues/attachments/{attachmentId}",
-            null,
-            cancellationToken);
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
+        return _httpClient.GetBinaryAsync(
+            $"/sale/issues/attachments/{AllegroHttpClient.PathSegment(attachmentId)}", "*/*", cancellationToken);
     }
 
     /// <summary>
@@ -191,6 +196,6 @@ public class PostPurchaseIssuesClient
         ArgumentNullException.ThrowIfNull(issueId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.SendBetaAsync<object?>(
-            HttpMethod.Post, $"/sale/issues/{issueId}/status", cancellationToken, body: request);
+            HttpMethod.Post, $"/sale/issues/{AllegroHttpClient.PathSegment(issueId)}/status", cancellationToken, body: request);
     }
 }

@@ -140,6 +140,8 @@ public record PaymentDetailsResponse
 /// </summary>
 public record PaymentOperationsHistory
 {
+    public int? TotalCount { get; init; }
+
     /// <summary>
     /// List of payment operations.
     /// </summary>
@@ -164,6 +166,8 @@ public record PaymentOperationsHistory
 /// </summary>
 public record PaymentOperationHistory
 {
+    public string? Group { get; init; }
+
     /// <summary>
     /// Operation identifier.
     /// </summary>
@@ -230,6 +234,8 @@ public record PaymentHistoryInfo
 /// </summary>
 public record WalletInfo
 {
+    public Money? Balance { get; init; }
+
     /// <summary>
     /// Wallet type (AVAILABLE, WAITING).
     /// </summary>

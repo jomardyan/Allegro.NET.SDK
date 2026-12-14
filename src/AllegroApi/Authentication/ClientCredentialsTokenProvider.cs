@@ -23,8 +23,11 @@ public sealed class ClientCredentialsTokenProvider : IAllegroTokenProvider, IDis
     private readonly string _clientSecret;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private string? _accessToken;
-    private DateTimeOffset _expiresAt = DateTimeOffset.MinValue;
+    // Publish the token and its expiry together. A concurrent invalidation cannot
+    // change the token between the freshness check and returning it to the caller.
+    private sealed record CachedToken(string Value, DateTimeOffset ExpiresAt);
+    private CachedToken? _cached;
+    private CancellationTokenSource? _shutdown = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientCredentialsTokenProvider"/> class.
@@ -46,23 +49,37 @@ public sealed class ClientCredentialsTokenProvider : IAllegroTokenProvider, IDis
         _clientId = clientId;
         _clientSecret = clientSecret;
         _ownsHttpClient = httpClient is null;
-        _httpClient = httpClient ?? new HttpClient();
+        _httpClient = httpClient ?? new HttpClient(AllegroAuthenticationHandler.CreatePrimaryHandler());
     }
 
     /// <inheritdoc />
     public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
     {
-        if (_accessToken is not null && DateTimeOffset.UtcNow < _expiresAt)
-            return _accessToken;
+        var shutdown = Volatile.Read(ref _shutdown);
+        ObjectDisposedException.ThrowIf(shutdown is null, this);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var cached = Volatile.Read(ref _cached);
+        if (cached != null && DateTimeOffset.UtcNow < cached.ExpiresAt)
+            return cached.Value;
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown.Token);
+        await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            if (_accessToken is not null && DateTimeOffset.UtcNow < _expiresAt)
-                return _accessToken;
+            linked.Token.ThrowIfCancellationRequested();
+            cached = Volatile.Read(ref _cached);
+            if (cached != null && DateTimeOffset.UtcNow < cached.ExpiresAt)
+                return cached.Value;
 
-            await RequestTokenAsync(cancellationToken).ConfigureAwait(false);
-            return _accessToken!;
+            var fresh = await RequestTokenAsync(linked.Token).ConfigureAwait(false);
+            Volatile.Write(ref _cached, fresh);
+            if (shutdown.IsCancellationRequested)
+            {
+                Invalidate();
+                throw new OperationCanceledException(linked.Token);
+            }
+            return fresh.Value;
         }
         finally
         {
@@ -71,13 +88,17 @@ public sealed class ClientCredentialsTokenProvider : IAllegroTokenProvider, IDis
     }
 
     /// <inheritdoc />
-    public void Invalidate()
+    public void Invalidate() => Volatile.Write(ref _cached, null);
+
+    // A delayed 401 must not evict the replacement obtained by another request.
+    internal void InvalidateIfCurrent(string rejectedToken)
     {
-        _accessToken = null;
-        _expiresAt = DateTimeOffset.MinValue;
+        var cached = Volatile.Read(ref _cached);
+        if (cached?.Value == rejectedToken)
+            Interlocked.CompareExchange(ref _cached, null, cached);
     }
 
-    private async Task RequestTokenAsync(CancellationToken cancellationToken)
+    private async Task<CachedToken> RequestTokenAsync(CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, _tokenEndpoint);
         var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_clientId}:{_clientSecret}"));
@@ -88,14 +109,17 @@ public sealed class ClientCredentialsTokenProvider : IAllegroTokenProvider, IDis
         });
 
         using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-
         if (!response.IsSuccessStatusCode)
         {
+            // The token endpoint may echo credentials in its response or URL.
             throw new AllegroAuthenticationException(
-                $"Failed to obtain an access token from '{_tokenEndpoint}': {(int)response.StatusCode} {response.ReasonPhrase}. {body}");
+                $"Failed to obtain an access token (HTTP {(int)response.StatusCode}).")
+            {
+                StatusCode = response.StatusCode
+            };
         }
 
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         OAuthTokenResponse? token;
         try
         {
@@ -106,23 +130,36 @@ public sealed class ClientCredentialsTokenProvider : IAllegroTokenProvider, IDis
             throw new AllegroAuthenticationException("Failed to parse the token endpoint response.", ex);
         }
 
-        if (token is null || string.IsNullOrEmpty(token.AccessToken))
+        if (token is null || string.IsNullOrWhiteSpace(token.AccessToken))
             throw new AllegroAuthenticationException("The token endpoint did not return an access token.");
 
-        _accessToken = token.AccessToken;
         var lifetime = TimeSpan.FromSeconds(Math.Max(token.ExpiresIn, 0));
         // Subtract the safety margin, but never produce a non-positive lifetime.
         if (lifetime > ExpirySafetyMargin)
             lifetime -= ExpirySafetyMargin;
-        _expiresAt = DateTimeOffset.UtcNow.Add(lifetime);
+        return new CachedToken(token.AccessToken, DateTimeOffset.UtcNow.Add(lifetime));
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_ownsHttpClient)
-            _httpClient.Dispose();
-        _gate.Dispose();
+        var shutdown = Interlocked.Exchange(ref _shutdown, null);
+        if (shutdown is null)
+            return;
+
+        // Cancel both the active grant and queued waiters. SemaphoreSlim.Dispose
+        // is unsafe during WaitAsync/Release. This gate never creates an OS handle.
+        try
+        {
+            shutdown.Cancel();
+        }
+        finally
+        {
+            Invalidate();
+            shutdown.Dispose();
+            if (_ownsHttpClient)
+                _httpClient.Dispose();
+        }
     }
 
     private sealed record OAuthTokenResponse

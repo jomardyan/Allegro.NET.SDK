@@ -7,6 +7,9 @@ namespace AllegroApi.Models.AfterSales;
 /// </summary>
 public record ReturnPoliciesList
 {
+    [JsonPropertyName("count")]
+    public int? Count { get; init; }
+
     /// <summary>
     /// Collection of return policies.
     /// </summary>
@@ -19,6 +22,9 @@ public record ReturnPoliciesList
 /// </summary>
 public record ReturnPolicyResponse
 {
+    [JsonPropertyName("seller")]
+    public AfterSalesSeller? Seller { get; init; }
+
     /// <summary>Applies to One Fulfillment. Can only be specified at creation.</summary>
     public bool? IsFulfillment { get; init; }
     public ReturnAvailability? Availability { get; init; }
@@ -43,19 +49,27 @@ public record ReturnPolicyResponse
     /// <summary>
     /// Period in days during which buyer can return the product.
     /// </summary>
-    [JsonPropertyName("returnPeriod")]
-    public int? ReturnPeriod { get; init; }
+    [JsonIgnore]
+    public int? ReturnPeriod
+    {
+        get => PolicyDuration.Read(WithdrawalPeriod, 'D');
+        init => WithdrawalPeriod = value.HasValue ? FormattableString.Invariant($"P{value}D") : null;
+    }
 
     /// <summary>
     /// Information about who covers return shipping costs.
     /// </summary>
-    [JsonPropertyName("shippingCosts")]
-    public string? ShippingCosts { get; init; }
+    [JsonIgnore]
+    public string? ShippingCosts
+    {
+        get => ReturnCost?.CoveredBy;
+        init => ReturnCost = value == null ? null : new ReturnCost(value);
+    }
 
     /// <summary>
-    /// Additional description of the return policy.
+    /// Legacy description. Allegro accepts restriction details in Availability.RestrictionCause.
     /// </summary>
-    [JsonPropertyName("description")]
+    [JsonIgnore]
     public string? Description { get; init; }
 }
 
@@ -66,6 +80,7 @@ public record ReturnPolicyRequest
 {
     /// <summary>Applies to One Fulfillment. Can only be specified at creation.</summary>
     public bool? IsFulfillment { get; init; }
+    /// <summary>Required range for creation and updates: FULL, RESTRICTED or DISABLED.</summary>
     public ReturnAvailability? Availability { get; init; }
     public string? WithdrawalPeriod { get; init; }
     public ReturnCost? ReturnCost { get; init; }
@@ -82,19 +97,27 @@ public record ReturnPolicyRequest
     /// <summary>
     /// Period in days during which buyer can return the product.
     /// </summary>
-    [JsonPropertyName("returnPeriod")]
-    public int? ReturnPeriod { get; init; }
+    [JsonIgnore]
+    public int? ReturnPeriod
+    {
+        get => PolicyDuration.Read(WithdrawalPeriod, 'D');
+        init => WithdrawalPeriod = value.HasValue ? FormattableString.Invariant($"P{value}D") : null;
+    }
 
     /// <summary>
     /// Information about who covers return shipping costs.
     /// </summary>
-    [JsonPropertyName("shippingCosts")]
-    public string? ShippingCosts { get; init; }
+    [JsonIgnore]
+    public string? ShippingCosts
+    {
+        get => ReturnCost?.CoveredBy;
+        init => ReturnCost = value == null ? null : new ReturnCost(value);
+    }
 
     /// <summary>
-    /// Additional description of the return policy.
+    /// Legacy description. Allegro accepts restriction details in Availability.RestrictionCause.
     /// </summary>
-    [JsonPropertyName("description")]
+    [JsonIgnore]
     public string? Description { get; init; }
 }
 
@@ -103,6 +126,9 @@ public record ReturnPolicyRequest
 /// </summary>
 public record WarrantiesList
 {
+    [JsonPropertyName("count")]
+    public int? Count { get; init; }
+
     /// <summary>
     /// Collection of warranties.
     /// </summary>
@@ -115,6 +141,19 @@ public record WarrantiesList
 /// </summary>
 public record WarrantyResponse
 {
+    /// <summary>MANUFACTURER or SELLER.</summary>
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+
+    [JsonPropertyName("individual")]
+    public WarrantyPeriod? Individual { get; init; }
+
+    [JsonPropertyName("corporate")]
+    public WarrantyPeriod? Corporate { get; init; }
+
+    [JsonPropertyName("seller")]
+    public AfterSalesSeller? Seller { get; init; }
+
     /// <summary>
     /// Warranty identifier.
     /// </summary>
@@ -128,10 +167,14 @@ public record WarrantyResponse
     public string? Name { get; init; }
 
     /// <summary>
-    /// Warranty period in months.
+    /// Legacy individual warranty period in months.
     /// </summary>
-    [JsonPropertyName("period")]
-    public int? Period { get; init; }
+    [JsonIgnore]
+    public int? Period
+    {
+        get => PolicyDuration.Months(Individual?.Period);
+        init => Individual = value.HasValue ? new WarrantyPeriod(FormattableString.Invariant($"P{value}M")) : null;
+    }
 
     /// <summary>
     /// Warranty description.
@@ -151,6 +194,16 @@ public record WarrantyResponse
 /// </summary>
 public record WarrantyRequest
 {
+    /// <summary>MANUFACTURER or SELLER.</summary>
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+
+    [JsonPropertyName("individual")]
+    public WarrantyPeriod? Individual { get; init; }
+
+    [JsonPropertyName("corporate")]
+    public WarrantyPeriod? Corporate { get; init; }
+
     /// <summary>
     /// Warranty name.
     /// </summary>
@@ -158,10 +211,14 @@ public record WarrantyRequest
     public string? Name { get; init; }
 
     /// <summary>
-    /// Warranty period in months.
+    /// Legacy individual warranty period in months.
     /// </summary>
-    [JsonPropertyName("period")]
-    public int? Period { get; init; }
+    [JsonIgnore]
+    public int? Period
+    {
+        get => PolicyDuration.Months(Individual?.Period);
+        init => Individual = value.HasValue ? new WarrantyPeriod(FormattableString.Invariant($"P{value}M")) : null;
+    }
 
     /// <summary>
     /// Warranty description.
@@ -181,6 +238,13 @@ public record WarrantyRequest
 /// </summary>
 public record WarrantyAttachment
 {
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
+    /// <summary>The download URL returned for a warranty attachment.</summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; init; }
+
     /// <summary>
     /// Attachment identifier.
     /// </summary>
@@ -193,6 +257,9 @@ public record WarrantyAttachment
 /// </summary>
 public record ImpliedWarrantiesList
 {
+    [JsonPropertyName("count")]
+    public int? Count { get; init; }
+
     /// <summary>
     /// Collection of implied warranties.
     /// </summary>
@@ -205,6 +272,18 @@ public record ImpliedWarrantiesList
 /// </summary>
 public record ImpliedWarrantyResponse
 {
+    [JsonPropertyName("individual")]
+    public ImpliedWarrantyPeriod? Individual { get; init; }
+
+    [JsonPropertyName("corporate")]
+    public ImpliedWarrantyPeriod? Corporate { get; init; }
+
+    [JsonPropertyName("address")]
+    public ReturnAddress? Address { get; init; }
+
+    [JsonPropertyName("seller")]
+    public AfterSalesSeller? Seller { get; init; }
+
     /// <summary>
     /// Implied warranty identifier.
     /// </summary>
@@ -218,10 +297,14 @@ public record ImpliedWarrantyResponse
     public string? Name { get; init; }
 
     /// <summary>
-    /// Implied warranty period in months.
+    /// Legacy individual implied warranty period in months. Allegro requires whole years.
     /// </summary>
-    [JsonPropertyName("period")]
-    public int? Period { get; init; }
+    [JsonIgnore]
+    public int? Period
+    {
+        get => PolicyDuration.Months(Individual?.Period);
+        init => Individual = value.HasValue ? ImpliedWarrantyPeriod.FromMonths(value.Value) : null;
+    }
 
     /// <summary>
     /// Implied warranty description.
@@ -235,6 +318,15 @@ public record ImpliedWarrantyResponse
 /// </summary>
 public record ImpliedWarrantyRequest
 {
+    [JsonPropertyName("individual")]
+    public ImpliedWarrantyPeriod? Individual { get; init; }
+
+    [JsonPropertyName("corporate")]
+    public ImpliedWarrantyPeriod? Corporate { get; init; }
+
+    [JsonPropertyName("address")]
+    public ReturnAddress? Address { get; init; }
+
     /// <summary>
     /// Implied warranty name.
     /// </summary>
@@ -242,10 +334,14 @@ public record ImpliedWarrantyRequest
     public string? Name { get; init; }
 
     /// <summary>
-    /// Implied warranty period in months.
+    /// Legacy individual implied warranty period in months. Allegro requires whole years.
     /// </summary>
-    [JsonPropertyName("period")]
-    public int? Period { get; init; }
+    [JsonIgnore]
+    public int? Period
+    {
+        get => PolicyDuration.Months(Individual?.Period);
+        init => Individual = value.HasValue ? ImpliedWarrantyPeriod.FromMonths(value.Value) : null;
+    }
 
     /// <summary>
     /// Implied warranty description.
@@ -259,6 +355,12 @@ public record ImpliedWarrantyRequest
 /// </summary>
 public record AfterSalesAttachmentResponse
 {
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
+    [JsonPropertyName("url")]
+    public string? Url { get; init; }
+
     /// <summary>
     /// Attachment identifier.
     /// </summary>
@@ -312,3 +414,30 @@ public record ReturnOptions(
     bool? RefundLoweredByReceivedDiscount = null,
     bool? BusinessReturnAllowed = null,
     bool? CollectBySellerOnly = null);
+
+public record AfterSalesSeller(string Id);
+
+/// <summary>ISO 8601 duration (for example P12M) or a lifetime warranty.</summary>
+public record WarrantyPeriod(string? Period = null, bool? Lifetime = null);
+
+/// <summary>ISO 8601 duration in whole years (for example P2Y).</summary>
+public record ImpliedWarrantyPeriod(string Period)
+{
+    internal static ImpliedWarrantyPeriod FromMonths(int months)
+    {
+        if (months < 0 || months % 12 != 0)
+            throw new ArgumentOutOfRangeException(nameof(months), "Implied warranty must cover whole years.");
+        return new(FormattableString.Invariant($"P{months / 12}Y"));
+    }
+}
+
+internal static class PolicyDuration
+{
+    internal static int? Read(string? duration, char unit) =>
+        duration is { Length: >= 3 } && duration[0] == 'P' && duration[^1] == unit &&
+        int.TryParse(duration.AsSpan(1, duration.Length - 2), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    internal static int? Months(string? duration) =>
+        Read(duration, 'M') ?? (Read(duration, 'Y') is int years && years <= int.MaxValue / 12 ? years * 12 : null);
+}

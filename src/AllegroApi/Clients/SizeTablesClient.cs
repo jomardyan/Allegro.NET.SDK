@@ -45,7 +45,7 @@ public class SizeTablesClient
     {
         ArgumentNullException.ThrowIfNull(tableId);
         return _httpClient.GetAsync<PublicTableDto>(
-            $"/sale/size-tables/{tableId}",
+            $"/sale/size-tables/{AllegroHttpClient.PathSegment(tableId)}",
             null,
             cancellationToken);
     }
@@ -83,8 +83,8 @@ public class SizeTablesClient
         ArgumentNullException.ThrowIfNull(tableId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<SizeTablePutRequest, PublicTableDto>(
-            $"/sale/size-tables/{tableId}",
-            request,
+            $"/sale/size-tables/{AllegroHttpClient.PathSegment(tableId)}",
+            request with { Template = null },
             null,
             cancellationToken);
     }

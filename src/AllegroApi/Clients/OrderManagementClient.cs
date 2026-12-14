@@ -30,7 +30,9 @@ public class OrderManagementClient
         OrderSearchParams searchParams,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation("Getting orders");
+        ArgumentNullException.ThrowIfNull(searchParams);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting orders");
         return await _httpClient.GetAsync<OrdersSearchResult>(
             "/order/checkout-forms",
             searchParams.ToQueryParams(),
@@ -44,9 +46,11 @@ public class OrderManagementClient
         string orderId,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting order {orderId}");
+        ArgumentException.ThrowIfNullOrWhiteSpace(orderId);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting order");
         return await _httpClient.GetAsync<Order>(
-            $"/order/checkout-forms/{orderId}",
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(orderId)}",
             null,
             cancellationToken);
     }
@@ -60,7 +64,8 @@ public class OrderManagementClient
     public System.Threading.Tasks.Task<OrderEventStats> GetOrderEventsStatisticsAsync(
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation("Getting order events statistics");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting order events statistics");
         return _httpClient.GetAsync<OrderEventStats>(
             "/order/event-stats",
             null,
@@ -75,7 +80,8 @@ public class OrderManagementClient
     public System.Threading.Tasks.Task<CarriersResponse> GetCarriersAsync(
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation("Getting carriers");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting carriers");
         return _httpClient.GetAsync<CarriersResponse>(
             "/order/carriers",
             null,
@@ -96,11 +102,15 @@ public class OrderManagementClient
     {
         ArgumentNullException.ThrowIfNull(checkoutFormId);
         ArgumentNullException.ThrowIfNull(request);
-        _logger?.LogInformation($"Updating fulfillment status for order {checkoutFormId}");
-        return _httpClient.PutAsync<FulfillmentUpdateRequest, object>(
-            $"/order/checkout-forms/{checkoutFormId}/fulfillment",
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Updating fulfillment status for order");
+        var query = string.IsNullOrEmpty(request.Revision)
+            ? null
+            : new Dictionary<string, string> { ["checkoutForm.revision"] = request.Revision };
+        return _httpClient.PutAsync(
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(checkoutFormId)}/fulfillment",
             request,
-            null,
+            query,
             cancellationToken);
     }
 
@@ -115,9 +125,10 @@ public class OrderManagementClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkoutFormId);
-        _logger?.LogInformation($"Getting invoices for order {checkoutFormId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting invoices for order");
         return _httpClient.GetAsync<OrderInvoicesResponse>(
-            $"/order/checkout-forms/{checkoutFormId}/invoices",
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(checkoutFormId)}/invoices",
             null,
             cancellationToken);
     }
@@ -130,6 +141,7 @@ public class OrderManagementClient
     /// <param name="invoiceId">Invoice identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Invoice file as byte array.</returns>
+    /// <remarks>Legacy route. This operation is absent from the current public Allegro API specification.</remarks>
     public async System.Threading.Tasks.Task<byte[]> GetInvoiceFileAsync(
         string checkoutFormId,
         string invoiceId,
@@ -137,15 +149,12 @@ public class OrderManagementClient
     {
         ArgumentNullException.ThrowIfNull(checkoutFormId);
         ArgumentNullException.ThrowIfNull(invoiceId);
-        _logger?.LogInformation($"Downloading invoice {invoiceId} for order {checkoutFormId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Downloading invoice");
         
-        // For binary file downloads, we need to use the raw HTTP client
-        var response = await _httpClient.GetRawAsync(
-            $"/order/checkout-forms/{checkoutFormId}/invoices/{invoiceId}/file",
-            null,
-            cancellationToken);
-        
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        return await _httpClient.GetBinaryAsync(
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(checkoutFormId)}/invoices/{AllegroHttpClient.PathSegment(invoiceId)}/file",
+            "application/pdf", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -186,7 +195,7 @@ public class OrderManagementClient
     {
         ArgumentNullException.ThrowIfNull(orderId);
         return _httpClient.GetAsync<CheckoutFormOrderWaybillResponse>(
-            $"/order/checkout-forms/{orderId}/shipments",
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(orderId)}/shipments",
             null,
             cancellationToken);
     }
@@ -206,7 +215,7 @@ public class OrderManagementClient
         ArgumentNullException.ThrowIfNull(orderId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PostAsync<CheckoutFormAddWaybillRequest, CheckoutFormAddWaybillCreated>(
-            $"/order/checkout-forms/{orderId}/shipments",
+            $"/order/checkout-forms/{AllegroHttpClient.PathSegment(orderId)}/shipments",
             request,
             null,
             cancellationToken);
@@ -228,7 +237,7 @@ public class OrderManagementClient
         ArgumentNullException.ThrowIfNull(waybills);
         var qs = string.Join("&", waybills.Select(w => $"waybill={Uri.EscapeDataString(w)}"));
         return _httpClient.GetAsync<CarrierParcelTrackingResponse>(
-            $"/order/carriers/{carrierId}/tracking?{qs}",
+            $"/order/carriers/{AllegroHttpClient.PathSegment(carrierId)}/tracking?{qs}",
             null,
             cancellationToken);
     }
@@ -267,7 +276,7 @@ public class OrderManagementClient
         ArgumentNullException.ThrowIfNull(orderId);
         ArgumentNullException.ThrowIfNull(link);
         return _httpClient.PostAsync<NewOrderBillingDocumentLink>(
-            $"/order/{orderId}/billing-documents/links",
+            $"/order/{AllegroHttpClient.PathSegment(orderId)}/billing-documents/links",
             link,
             null,
             cancellationToken);
@@ -288,7 +297,7 @@ public class OrderManagementClient
     {
         ArgumentNullException.ThrowIfNull(checkoutFormId);
         ArgumentNullException.ThrowIfNull(request);
-        var endpoint = $"/order/checkout-forms/{checkoutFormId}/serial-numbers";
+        var endpoint = $"/order/checkout-forms/{AllegroHttpClient.PathSegment(checkoutFormId)}/serial-numbers";
         if (!string.IsNullOrEmpty(revision))
             endpoint += $"?checkoutForm.revision={Uri.EscapeDataString(revision)}";
         return _httpClient.PostAsync<CheckoutFormLineItemsSetSerialNumbersRequest>(
@@ -308,7 +317,7 @@ public class OrderManagementClient
             throw new ArgumentException("Invoice PDF must not be empty.", nameof(pdf));
 
         return _httpClient.PostMultipartAsync<OrderInvoice>(
-            $"/order/{Uri.EscapeDataString(orderId)}/billing-documents/files", () =>
+            $"/order/{AllegroHttpClient.PathSegment(orderId)}/billing-documents/files", () =>
             {
                 var form = new MultipartFormDataContent();
                 var file = new ByteArrayContent(pdf);

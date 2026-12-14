@@ -34,12 +34,11 @@ public class OfferManagementClient
         string? acceptLanguage = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation("Creating product offer");
-        return await _httpClient.PostAsync<SaleProductOfferRequestV1, SaleProductOfferResponseV1>(
-            "/sale/product-offers",
-            request,
-            null,
-            cancellationToken);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Creating product offer");
+        return await _httpClient.SendJsonAsync<SaleProductOfferResponseV1>(
+            HttpMethod.Post, "/sale/product-offers", cancellationToken,
+            body: request, language: acceptLanguage).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -51,12 +50,11 @@ public class OfferManagementClient
         string? acceptLanguage = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Editing product offer {offerId}");
-        return await _httpClient.PatchAsync<SaleProductOfferPatchRequestV1, SaleProductOfferResponseV1>(
-            $"/sale/product-offers/{offerId}",
-            request,
-            null,
-            cancellationToken);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Editing product offer");
+        return await _httpClient.SendJsonAsync<SaleProductOfferResponseV1>(
+            HttpMethod.Patch, $"/sale/product-offers/{AllegroHttpClient.PathSegment(offerId)}", cancellationToken,
+            body: request, language: acceptLanguage).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -66,9 +64,10 @@ public class OfferManagementClient
         string offerId,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting product offer {offerId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting product offer");
         return await _httpClient.GetAsync<SaleProductOfferResponseV1>(
-            $"/sale/product-offers/{offerId}",
+            $"/sale/product-offers/{AllegroHttpClient.PathSegment(offerId)}",
             null,
             cancellationToken);
     }
@@ -82,17 +81,15 @@ public class OfferManagementClient
         string? acceptLanguage = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting partial product offer {offerId}");
-        var queryParams = new Dictionary<string, string>();
-        foreach (var part in include)
-        {
-            queryParams.Add("include", part);
-        }
-
-        return await _httpClient.GetAsync<SalePartialProductOfferResponse>(
-            $"/sale/product-offers/{offerId}/parts",
-            queryParams,
-            cancellationToken);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting partial product offer");
+        ArgumentNullException.ThrowIfNull(include);
+        if (include.Count == 0)
+            throw new ArgumentException("Select at least one offer part.", nameof(include));
+        var query = include.Select(part => KeyValuePair.Create("include", part));
+        return await _httpClient.SendJsonAsync<SalePartialProductOfferResponse>(
+            HttpMethod.Get, $"/sale/product-offers/{AllegroHttpClient.PathSegment(offerId)}/parts", cancellationToken,
+            query: query, language: acceptLanguage).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -104,11 +101,11 @@ public class OfferManagementClient
         string? acceptLanguage = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting product offer processing status for offer {offerId}, operation {operationId}");
-        return await _httpClient.GetAsync<SaleProductOfferStatusResponse>(
-            $"/sale/product-offers/{offerId}/operations/{operationId}",
-            null,
-            cancellationToken);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting product offer processing status");
+        return await _httpClient.SendJsonAsync<SaleProductOfferStatusResponse>(
+            HttpMethod.Get, $"/sale/product-offers/{AllegroHttpClient.PathSegment(offerId)}/operations/{AllegroHttpClient.PathSegment(operationId)}", cancellationToken,
+            language: acceptLanguage).ConfigureAwait(false);
     }
 
     #endregion
@@ -122,11 +119,12 @@ public class OfferManagementClient
         OfferSearchParams searchParams,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation("Searching offers");
-        return await _httpClient.GetAsync<OffersSearchResultDto>(
-            "/sale/offers",
-            searchParams.ToQueryParams(),
-            cancellationToken);
+        ArgumentNullException.ThrowIfNull(searchParams);
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Searching offers");
+        return await _httpClient.SendJsonAsync<OffersSearchResultDto>(
+            HttpMethod.Get, "/sale/offers", cancellationToken,
+            query: searchParams.ToQueryPairs()).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -136,9 +134,10 @@ public class OfferManagementClient
         string offerId,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Deleting offer {offerId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Deleting offer");
         await _httpClient.DeleteAsync(
-            $"/sale/offers/{offerId}",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}",
             null,
             cancellationToken);
     }
@@ -156,9 +155,10 @@ public class OfferManagementClient
         ChangePriceWithoutOutput request,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Changing price for offer {offerId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Changing price for offer");
         return await _httpClient.PutAsync<ChangePriceWithoutOutput, ChangePrice>(
-            $"/offers/{offerId}/change-price-commands/{commandId}",
+            $"/offers/{AllegroHttpClient.PathSegment(offerId)}/change-price-commands/{AllegroHttpClient.PathSegment(commandId)}",
             request,
             null,
             cancellationToken);
@@ -176,9 +176,10 @@ public class OfferManagementClient
         PublicationChangeCommandDto request,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Changing publication status with command {commandId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Changing publication status");
         return await _httpClient.PutAsync<PublicationChangeCommandDto, GeneralReport>(
-            $"/sale/offer-publication-commands/{commandId}",
+            $"/sale/offer-publication-commands/{AllegroHttpClient.PathSegment(commandId)}",
             request,
             null,
             cancellationToken);
@@ -191,9 +192,10 @@ public class OfferManagementClient
         string commandId,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting publication report for command {commandId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting publication report");
         return await _httpClient.GetAsync<GeneralReport>(
-            $"/sale/offer-publication-commands/{commandId}",
+            $"/sale/offer-publication-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -207,13 +209,14 @@ public class OfferManagementClient
         int? offset = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting publication tasks for command {commandId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting publication tasks");
         var queryParams = new Dictionary<string, string>();
         if (limit.HasValue) queryParams["limit"] = limit.Value.ToString();
         if (offset.HasValue) queryParams["offset"] = offset.Value.ToString();
 
         return await _httpClient.GetAsync<TaskReport>(
-            $"/sale/offer-publication-commands/{commandId}/tasks",
+            $"/sale/offer-publication-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams,
             cancellationToken);
     }
@@ -230,13 +233,14 @@ public class OfferManagementClient
         string? language = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Getting translations for offer {offerId}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Getting translations for offer");
         var queryParams = new Dictionary<string, string>();
         if (!string.IsNullOrEmpty(language))
             queryParams["language"] = language;
 
         return await _httpClient.GetAsync<OfferTranslations>(
-            $"/sale/offers/{offerId}/translations",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/translations",
             queryParams,
             cancellationToken);
     }
@@ -250,9 +254,14 @@ public class OfferManagementClient
         ManualTranslationUpdateRequest request,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Updating translation for offer {offerId}, language {language}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Updating translation for offer");
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.TitleDetails == null && request.DescriptionDetails == null && request.SafetyInformation is not { Count: > 0 })
+            throw new ArgumentException("Provide at least one translated offer element.", nameof(request));
+
         await _httpClient.PatchAsync<ManualTranslationUpdateRequest, object>(
-            $"/sale/offers/{offerId}/translations/{language}",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/translations/{AllegroHttpClient.PathSegment(language)}",
             request,
             null,
             cancellationToken);
@@ -268,7 +277,8 @@ public class OfferManagementClient
         string? productsId = null,
         CancellationToken cancellationToken = default)
     {
-        _logger?.LogInformation($"Deleting translation for offer {offerId}, language {language}");
+        if (_httpClient.LoggingEnabled)
+            _logger?.LogInformation("Deleting translation for offer");
         var queryParams = new Dictionary<string, string>();
         if (!string.IsNullOrEmpty(element))
             queryParams["element"] = element;
@@ -276,7 +286,7 @@ public class OfferManagementClient
             queryParams["products.id"] = productsId;
 
         await _httpClient.DeleteAsync(
-            $"/sale/offers/{offerId}/translations/{language}",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/translations/{AllegroHttpClient.PathSegment(language)}",
             queryParams,
             cancellationToken);
     }
@@ -297,7 +307,7 @@ public class OfferManagementClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<OfferRating>(
-            $"/sale/offers/{offerId}/rating",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/rating",
             null,
             cancellationToken);
     }

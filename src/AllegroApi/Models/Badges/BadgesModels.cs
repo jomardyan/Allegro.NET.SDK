@@ -19,6 +19,9 @@ public record GetBadgeCampaignsList
 /// </summary>
 public record BadgeCampaign
 {
+    [JsonPropertyName("stockReservationIsRequired")]
+    public bool? StockReservationIsRequired { get; init; }
+
     /// <summary>
     /// Gets the badge campaign ID.
     /// </summary>
@@ -217,6 +220,10 @@ public record PublicationTimePolicy
 /// </summary>
 public record BadgeApplicationRequest
 {
+    /// <summary>Stock to reserve for campaigns requiring a reservation.</summary>
+    [JsonPropertyName("declaredStock")]
+    public BadgeStock? DeclaredStock { get; init; }
+
     /// <summary>
     /// Gets or sets the campaign information.
     /// </summary>
@@ -349,6 +356,9 @@ public record BadgeApplications
 /// </summary>
 public record BadgeApplication
 {
+    [JsonPropertyName("campaignStock")]
+    public BadgeStock? CampaignStock { get; init; }
+
     /// <summary>
     /// Gets the badge application ID.
     /// </summary>
@@ -553,3 +563,5 @@ public record BadgePatchResponse
     [JsonPropertyName("id")]
     public string Id { get; init; } = string.Empty;
 }
+
+public record BadgeStock([property: JsonPropertyName("quantity")] decimal Quantity);

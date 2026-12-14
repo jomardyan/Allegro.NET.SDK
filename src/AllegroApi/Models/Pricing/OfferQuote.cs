@@ -7,10 +7,13 @@ namespace AllegroApi.Models.Pricing;
 /// </summary>
 public record OfferQuotesDto
 {
+    [JsonPropertyName("count")]
+    public int Count { get; init; }
+
     /// <summary>
     /// List of offer quotes.
     /// </summary>
-    [JsonPropertyName("offerQuotes")]
+    [JsonPropertyName("quotes")]
     public List<OfferQuote>? OfferQuotes { get; init; }
 }
 
@@ -19,11 +22,33 @@ public record OfferQuotesDto
 /// </summary>
 public record OfferQuote
 {
+    [JsonPropertyName("offer")]
+    public QuoteOffer? Offer { get; init; }
+
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; init; }
+
+    [JsonPropertyName("fee")]
+    public FeeAmount? Fee { get; init; }
+
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
+    [JsonPropertyName("nextDate")]
+    public DateTimeOffset? NextDate { get; init; }
+
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+
     /// <summary>
     /// Offer identifier.
     /// </summary>
-    [JsonPropertyName("offerId")]
-    public string? OfferId { get; init; }
+    [JsonIgnore]
+    public string? OfferId
+    {
+        get => Offer?.Id;
+        init => Offer = value is null ? null : new QuoteOffer(value);
+    }
 
     /// <summary>
     /// Listing fee details.
@@ -91,3 +116,5 @@ public record FeeAmount
     [JsonPropertyName("currency")]
     public string? Currency { get; init; }
 }
+
+public record QuoteOffer([property: JsonPropertyName("id")] string Id);

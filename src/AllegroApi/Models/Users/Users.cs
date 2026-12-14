@@ -7,6 +7,14 @@ namespace AllegroApi.Models.Users;
 /// </summary>
 public record RatingSummary
 {
+    public RatingCounts? Recommended { get; init; }
+    public RatingCounts? NotRecommended { get; init; }
+
+    /// <summary>Localized percentage, e.g. 99,8.</summary>
+    public string? RecommendedPercentage { get; init; }
+    public RatingStatistics? Statistics { get; init; }
+    public RatingUser? User { get; init; }
+
     /// <summary>
     /// Average rating score.
     /// </summary>
@@ -173,6 +181,9 @@ public record RatingAuthor
 /// </summary>
 public record RatingAnswer
 {
+    /// <summary>The write endpoint returns message and the read endpoints return text.</summary>
+    public string? Message { get; init; }
+
     [JsonPropertyName("language")]
     public string? Language { get; init; }
 
@@ -180,7 +191,12 @@ public record RatingAnswer
     /// Answer text.
     /// </summary>
     [JsonPropertyName("text")]
-    public string? Text { get; init; }
+    public string? Text
+    {
+        get => _text ?? Message;
+        init => _text = value;
+    }
+    private readonly string? _text;
 
     /// <summary>
     /// Answer creation date.
@@ -197,7 +213,7 @@ public record AnswerRatingRequest
     /// <summary>
     /// Answer text (max 1000 characters).
     /// </summary>
-    [JsonPropertyName("text")]
+    [JsonPropertyName("message")]
     public string? Text { get; init; }
 }
 
@@ -284,3 +300,13 @@ internal sealed class RatingCommentConverter : Common.StringOrObjectConverter<Ra
 {
     protected override RatingComment FromString(string value) => new(value, null);
 }
+
+public record RatingCounts(long Unique, long Total);
+
+public record RatingStatistics(RatingTotal Received, RatingTotal Excluded, RatingRemovals Removed);
+
+public record RatingTotal(long Total);
+
+public record RatingRemovals(long Total, long ByAdmin, long ByBuyer, long ByBuyerDueToCompensation);
+
+public record RatingUser(DateOnly CreatedAt);

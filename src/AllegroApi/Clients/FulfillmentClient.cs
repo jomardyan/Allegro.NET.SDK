@@ -38,24 +38,16 @@ public class FulfillmentClient
         List<string>? statuses = null,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>
+        var query = new List<KeyValuePair<string, string>>
         {
-            ["offset"] = offset.ToString(),
-            ["limit"] = limit.ToString()
+            new("offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new("limit", limit.ToString(System.Globalization.CultureInfo.InvariantCulture))
         };
+        if (statuses != null)
+            query.AddRange(statuses.Select(status => new KeyValuePair<string, string>("status", status)));
 
-        if (statuses != null && statuses.Count > 0)
-        {
-            foreach (var status in statuses)
-            {
-                queryParams[$"status"] = status;
-            }
-        }
-
-        return _httpClient.GetAsync<AdvanceShipNoticeList>(
-            "/fulfillment/advance-ship-notices",
-            queryParams,
-            cancellationToken);
+        return _httpClient.SendJsonAsync<AdvanceShipNoticeList>(
+            HttpMethod.Get, "/fulfillment/advance-ship-notices", cancellationToken, query);
     }
 
     /// <summary>
@@ -72,11 +64,7 @@ public class FulfillmentClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        return _httpClient.PostAsync<CreateAdvanceShipNoticeRequest, AdvanceShipNoticeResponse>(
-            "/fulfillment/advance-ship-notices",
-            request,
-            null,
-            cancellationToken);
+        return SendNoticeAsync(HttpMethod.Post, "/fulfillment/advance-ship-notices", cancellationToken, request);
     }
 
     /// <summary>
@@ -94,16 +82,13 @@ public class FulfillmentClient
     {
         ArgumentNullException.ThrowIfNull(id);
 
-        return _httpClient.GetAsync<AdvanceShipNoticeResponse>(
-            $"/fulfillment/advance-ship-notices/{id}",
-            null,
-            cancellationToken);
+        return SendNoticeAsync(HttpMethod.Get, $"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}", cancellationToken);
     }
 
     /// <summary>
     /// Updates a submitted Advance Ship Notice.
     /// Update is allowed only when ASN is in IN_TRANSIT status.
-    /// Note: If-Match header support requires custom implementation.
+    /// Set request.IfMatch to the ETag returned by GetAdvanceShipNoticeAsync.
     /// </summary>
     /// <param name="id">The UUID identifier of the Advance Ship Notice.</param>
     /// <param name="request">The request containing updated ASN details.</param>
@@ -119,11 +104,43 @@ public class FulfillmentClient
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(request);
 
-        return _httpClient.PutAsync<UpdateSubmittedAdvanceShipNoticeRequest, AdvanceShipNoticeResponse>(
-            $"/fulfillment/advance-ship-notices/{id}/submitted",
-            request,
-            null,
-            cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.IfMatch);
+
+        return SendNoticeAsync(HttpMethod.Put, $"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}/submitted",
+            cancellationToken, request, request.IfMatch);
+    }
+
+    /// <summary>Updates a draft notice using the ETag from the previous read.</summary>
+    public Task<AdvanceShipNoticeResponse> UpdateAdvanceShipNoticeAsync(
+        string id, CreateAdvanceShipNoticeRequest request, string ifMatch, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ifMatch);
+
+        return SendNoticeAsync(HttpMethod.Put, $"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}",
+            cancellationToken, request, ifMatch);
+    }
+
+    private async Task<AdvanceShipNoticeResponse> SendNoticeAsync(
+        HttpMethod method, string endpoint, CancellationToken cancellationToken, object? body = null, string? ifMatch = null)
+    {
+        string? etag = null;
+        var notice = await _httpClient.SendJsonAsync<AdvanceShipNoticeResponse>(
+            method, endpoint, cancellationToken, body: body, ifMatch: ifMatch, onSuccess: response =>
+            {
+                // Allegro can return an unquoted numeric version.
+                if (response.Headers.NonValidated.TryGetValues("ETag", out var tags))
+                    etag = tags.FirstOrDefault();
+            }).ConfigureAwait(false);
+        return notice with { ETag = etag };
+    }
+
+    /// <summary>Deletes a draft notice.</summary>
+    public Task DeleteAdvanceShipNoticeAsync(string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return _httpClient.DeleteAsync($"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}", null, cancellationToken);
     }
 
     /// <summary>
@@ -140,11 +157,8 @@ public class FulfillmentClient
     {
         ArgumentNullException.ThrowIfNull(id);
 
-        await _httpClient.PutAsync<object, object>(
-            $"/fulfillment/advance-ship-notices/{id}/cancel",
-            new { },
-            null,
-            cancellationToken);
+        await _httpClient.SendJsonAsync<object?>(HttpMethod.Put,
+            $"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}/cancel", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -157,18 +171,29 @@ public class FulfillmentClient
     /// <exception cref="ArgumentNullException">Thrown when id is null.</exception>
     /// <exception cref="AllegroNotFoundException">Thrown when the ASN is not found.</exception>
     /// <exception cref="AllegroApiException">Thrown when the API request fails.</exception>
-    public async System.Threading.Tasks.Task<byte[]> GetAdvanceShipNoticeLabelsAsync(
+    public Task<byte[]> GetAdvanceShipNoticeLabelsAsync(
         string id,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
 
-        var response = await _httpClient.GetRawAsync(
-            $"/fulfillment/advance-ship-notices/{id}/labels",
-            null,
-            cancellationToken);
+        return _httpClient.GetBinaryAsync($"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}/labels",
+            "application/pdf", cancellationToken);
+    }
 
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+    /// <summary>Downloads the notice labels in the original ZPL encoding.</summary>
+    public Task<byte[]> GetAdvanceShipNoticeZplLabelsAsync(string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return _httpClient.GetBinaryAsync($"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}/labels",
+            "x-application/zpl", cancellationToken);
+    }
+
+    /// <summary>Gets the result of submitting a notice.</summary>
+    public Task<SubmitCommand> GetSubmitCommandAsync(string commandId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(commandId);
+        return _httpClient.GetAsync<SubmitCommand>($"/fulfillment/submit-commands/{AllegroHttpClient.PathSegment(commandId)}", null, cancellationToken);
     }
 
     /// <summary>
@@ -190,7 +215,7 @@ public class FulfillmentClient
         ArgumentNullException.ThrowIfNull(command);
 
         return _httpClient.PutAsync<SubmitCommand, SubmitCommand>(
-            $"/fulfillment/submit-commands/{commandId}",
+            $"/fulfillment/submit-commands/{AllegroHttpClient.PathSegment(commandId)}",
             command,
             null,
             cancellationToken);
@@ -213,7 +238,7 @@ public class FulfillmentClient
         ArgumentNullException.ThrowIfNull(id);
 
         return _httpClient.GetAsync<ReceivingState>(
-            $"/fulfillment/advance-ship-notices/{id}/receiving-state",
+            $"/fulfillment/advance-ship-notices/{AllegroHttpClient.PathSegment(id)}/receiving-state",
             null,
             cancellationToken);
     }
@@ -290,7 +315,7 @@ public class FulfillmentClient
         ArgumentNullException.ThrowIfNull(orderId);
 
         return _httpClient.GetAsync<FulfillmentOrder>(
-            $"/fulfillment/orders/{orderId}/parcels",
+            $"/fulfillment/orders/{AllegroHttpClient.PathSegment(orderId)}/parcels",
             null,
             cancellationToken);
     }

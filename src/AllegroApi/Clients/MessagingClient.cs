@@ -53,7 +53,7 @@ public class MessagingClient
     {
         ArgumentNullException.ThrowIfNull(threadId);
         return _httpClient.GetAsync<MessageThread>(
-            $"/messaging/threads/{threadId}",
+            $"/messaging/threads/{AllegroHttpClient.PathSegment(threadId)}",
             null,
             cancellationToken);
     }
@@ -74,7 +74,7 @@ public class MessagingClient
     {
         ArgumentNullException.ThrowIfNull(threadId);
         return _httpClient.GetAsync<MessagesList>(
-            $"/messaging/threads/{threadId}/messages?limit={limit}&offset={offset}",
+            $"/messaging/threads/{AllegroHttpClient.PathSegment(threadId)}/messages?limit={limit}&offset={offset}",
             null,
             cancellationToken);
     }
@@ -95,7 +95,7 @@ public class MessagingClient
         ArgumentNullException.ThrowIfNull(threadId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PostAsync<SendMessageRequest, Message>(
-            $"/messaging/threads/{threadId}/messages",
+            $"/messaging/threads/{AllegroHttpClient.PathSegment(threadId)}/messages",
             request,
             null,
             cancellationToken);
@@ -132,7 +132,7 @@ public class MessagingClient
     {
         ArgumentNullException.ThrowIfNull(messageId);
         return _httpClient.GetAsync<Message>(
-            $"/messaging/messages/{messageId}",
+            $"/messaging/messages/{AllegroHttpClient.PathSegment(messageId)}",
             null,
             cancellationToken);
     }
@@ -148,7 +148,7 @@ public class MessagingClient
     {
         ArgumentNullException.ThrowIfNull(messageId);
         return _httpClient.DeleteAsync(
-            $"/messaging/messages/{messageId}",
+            $"/messaging/messages/{AllegroHttpClient.PathSegment(messageId)}",
             null,
             cancellationToken);
     }
@@ -167,7 +167,7 @@ public class MessagingClient
     {
         ArgumentNullException.ThrowIfNull(threadId);
         return _httpClient.PutAsync<ThreadReadFlag, MessageThreadReadResult>(
-            $"/messaging/threads/{threadId}/read",
+            $"/messaging/threads/{AllegroHttpClient.PathSegment(threadId)}/read",
             new ThreadReadFlag { Read = read },
             null,
             cancellationToken);
@@ -184,6 +184,9 @@ public class MessagingClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(declaration.Filename);
+        if (declaration.Size is null or < 0 or > 5_242_880)
+            throw new ArgumentOutOfRangeException(nameof(declaration), "Message attachment size must be 0 to 5 MiB.");
         return _httpClient.PostAsync<NewAttachmentDeclaration, MessageAttachmentId>(
             "/messaging/message-attachments",
             declaration,
@@ -208,11 +211,11 @@ public class MessagingClient
         ArgumentNullException.ThrowIfNull(attachmentId);
         ArgumentNullException.ThrowIfNull(fileBytes);
         ArgumentNullException.ThrowIfNull(contentType);
-        var response = await _httpClient.PutRawAsync(
-            $"/messaging/message-attachments/{attachmentId}",
+        using var response = await _httpClient.PutRawAsync(
+            $"/messaging/message-attachments/{AllegroHttpClient.PathSegment(attachmentId)}",
             fileBytes,
             contentType,
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
         return await _httpClient.ReadJsonAsync<MessageAttachmentId>(response).ConfigureAwait(false);
     }
 
@@ -222,15 +225,12 @@ public class MessagingClient
     /// <param name="attachmentId">The attachment identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>File content as a byte array.</returns>
-    public async System.Threading.Tasks.Task<byte[]> DownloadAttachmentAsync(
+    public System.Threading.Tasks.Task<byte[]> DownloadAttachmentAsync(
         string attachmentId,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(attachmentId);
-        var response = await _httpClient.GetRawAsync(
-            $"/messaging/message-attachments/{attachmentId}",
-            null,
-            cancellationToken);
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
+        return _httpClient.GetBinaryAsync(
+            $"/messaging/message-attachments/{AllegroHttpClient.PathSegment(attachmentId)}", "*/*", cancellationToken);
     }
 }

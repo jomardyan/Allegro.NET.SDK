@@ -45,7 +45,7 @@ public class ContactsClient
     {
         ArgumentNullException.ThrowIfNull(contactId);
         return _httpClient.GetAsync<ContactResponse>(
-            $"/sale/offer-contacts/{contactId}",
+            $"/sale/offer-contacts/{AllegroHttpClient.PathSegment(contactId)}",
             null,
             cancellationToken);
     }
@@ -83,7 +83,7 @@ public class ContactsClient
         ArgumentNullException.ThrowIfNull(contactId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<ContactRequest, ContactResponse>(
-            $"/sale/offer-contacts/{contactId}",
+            $"/sale/offer-contacts/{AllegroHttpClient.PathSegment(contactId)}",
             request,
             null,
             cancellationToken);
@@ -95,13 +95,14 @@ public class ContactsClient
     /// <param name="contactId">Contact identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Task representing the operation.</returns>
+    [Obsolete("Allegro does not document a DELETE operation for this resource.")]
     public System.Threading.Tasks.Task DeleteContactAsync(
         string contactId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(contactId);
         return _httpClient.DeleteAsync(
-            $"/sale/offer-contacts/{contactId}",
+            $"/sale/offer-contacts/{AllegroHttpClient.PathSegment(contactId)}",
             null,
             cancellationToken);
     }

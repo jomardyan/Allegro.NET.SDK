@@ -36,7 +36,7 @@ public class ClassifiedsClient
         ArgumentNullException.ThrowIfNull(offerId);
 
         return _httpClient.GetAsync<ClassifiedResponse>(
-            $"/sale/offer-classifieds-packages/{offerId}",
+            $"/sale/offer-classifieds-packages/{AllegroHttpClient.PathSegment(offerId)}",
             null,
             cancellationToken);
     }
@@ -58,8 +58,8 @@ public class ClassifiedsClient
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(packages);
 
-        await _httpClient.PutAsync<ClassifiedPackages, object>(
-            $"/sale/offer-classifieds-packages/{offerId}",
+        await _httpClient.PutAsync<ClassifiedPackages>(
+            $"/sale/offer-classifieds-packages/{AllegroHttpClient.PathSegment(offerId)}",
             packages,
             null,
             cancellationToken);
@@ -105,7 +105,7 @@ public class ClassifiedsClient
         ArgumentNullException.ThrowIfNull(packageId);
 
         return _httpClient.GetAsync<ClassifiedPackageConfig>(
-            $"/sale/classifieds-packages/{packageId}",
+            $"/sale/classifieds-packages/{AllegroHttpClient.PathSegment(packageId)}",
             null,
             cancellationToken);
     }

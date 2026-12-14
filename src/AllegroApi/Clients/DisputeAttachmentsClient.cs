@@ -1,7 +1,6 @@
 using AllegroApi.Http;
 using AllegroApi.Models.Disputes;
-using System.Net.Http;
-using System.Text;
+using AllegroApi.Models.PostPurchaseIssues;
 
 namespace AllegroApi.Clients;
 
@@ -10,7 +9,7 @@ namespace AllegroApi.Clients;
 /// </summary>
 public class DisputeAttachmentsClient
 {
-    private readonly AllegroHttpClient _httpClient;
+    private readonly PostPurchaseIssuesClient _issues;
 
     /// <summary>
     /// Initializes a new instance of the DisputeAttachmentsClient class.
@@ -18,12 +17,11 @@ public class DisputeAttachmentsClient
     /// <param name="httpClient">The HTTP client for API communication.</param>
     public DisputeAttachmentsClient(AllegroHttpClient httpClient)
     {
-        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _issues = new PostPurchaseIssuesClient(httpClient);
     }
 
     /// <summary>
     /// Creates a dispute attachment declaration.
-    /// Rate limit: 100 requests per 60 seconds.
     /// </summary>
     /// <param name="declaration">Attachment declaration (fileName, size).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -36,19 +34,14 @@ public class DisputeAttachmentsClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(declaration);
-        var response = await _httpClient.PostRawAsync(
-            "/sale/dispute-attachments",
-            declaration,
-            null,
-            cancellationToken);
-        var id = await _httpClient.ReadJsonAsync<DisputeAttachmentId>(response).ConfigureAwait(false);
-        var uploadUrl = response.Headers.Location?.ToString() ?? string.Empty;
-        return (id, uploadUrl);
+        var result = await _issues.CreateAttachmentDeclarationAsync(
+            new IssueAttachmentDeclaration { FileName = declaration.FileName, Size = declaration.Size },
+            cancellationToken).ConfigureAwait(false);
+        return (new DisputeAttachmentId { Id = result.Id ?? string.Empty }, result.UploadUrl ?? string.Empty);
     }
 
     /// <summary>
     /// Uploads a dispute attachment file (binary).
-    /// Rate limit: 100 requests per 60 seconds.
     /// </summary>
     /// <param name="uploadUrl">Upload URL from Location header.</param>
     /// <param name="fileBytes">File content as byte array.</param>
@@ -64,16 +57,13 @@ public class DisputeAttachmentsClient
         string contentType,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(uploadUrl);
-        ArgumentNullException.ThrowIfNull(fileBytes);
-        ArgumentNullException.ThrowIfNull(contentType);
-        var result = await _httpClient.PutRawAsync(uploadUrl, fileBytes, contentType, cancellationToken).ConfigureAwait(false);
-        return result.IsSuccessStatusCode;
+        ArgumentException.ThrowIfNullOrWhiteSpace(uploadUrl);
+        await _issues.UploadAttachmentAsync(uploadUrl, fileBytes, contentType, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>
     /// Downloads a dispute attachment file (binary).
-    /// Rate limit: 100 requests per 60 seconds.
     /// </summary>
     /// <param name="attachmentId">Attachment identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -81,13 +71,10 @@ public class DisputeAttachmentsClient
     /// <exception cref="AllegroNotFoundException">Attachment not found.</exception>
     /// <exception cref="AllegroAuthorizationException">Forbidden.</exception>
     /// <exception cref="AllegroAuthenticationException">Unauthorized.</exception>
-    public async System.Threading.Tasks.Task<byte[]> DownloadAttachmentAsync(
+    public Task<byte[]> DownloadAttachmentAsync(
         string attachmentId,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(attachmentId);
-        // GetRawAsync already maps non-success responses to the appropriate Allegro exception types.
-        var response = await _httpClient.GetRawAsync($"/sale/dispute-attachments/{attachmentId}", null, cancellationToken).ConfigureAwait(false);
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        return _issues.DownloadAttachmentAsync(attachmentId, cancellationToken);
     }
 }

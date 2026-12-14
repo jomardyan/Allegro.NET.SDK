@@ -10,7 +10,7 @@ public record PointsOfServiceList
     /// <summary>
     /// Collection of points of service.
     /// </summary>
-    [JsonPropertyName("pointsOfService")]
+    [JsonPropertyName("posList")]
     public List<PointOfService>? PointsOfService { get; init; }
 }
 
@@ -70,26 +70,63 @@ public record PointOfService
     /// <summary>
     /// Opening hours schedule.
     /// </summary>
-    [JsonPropertyName("openingHours")]
+    [JsonIgnore]
     public OpeningHours? OpeningHours { get; init; }
+
+    [JsonPropertyName("openHours")]
+    public List<OpenHour>? OpenHours
+    {
+        get => OpeningHours?.ToList();
+        init => OpeningHours = value == null ? null : OpeningHours.FromList(value);
+    }
 
     /// <summary>
     /// Service time in minutes.
     /// </summary>
+    [JsonIgnore]
+    public int? ServiceTime
+    {
+        get => ServiceDuration == null ? null : (int)System.Xml.XmlConvert.ToTimeSpan(ServiceDuration).TotalMinutes;
+        init => ServiceDuration = value.HasValue ? System.Xml.XmlConvert.ToString(TimeSpan.FromMinutes(value.Value)) : null;
+    }
+
+    /// <summary>Service duration in ISO 8601 format.</summary>
     [JsonPropertyName("serviceTime")]
-    public int? ServiceTime { get; init; }
+    public string? ServiceDuration { get; init; }
 
     /// <summary>
     /// Payment methods accepted.
     /// </summary>
-    [JsonPropertyName("payments")]
+    [JsonIgnore]
     public List<string>? Payments { get; init; }
+
+    [JsonPropertyName("payments")]
+    public List<PointPayment>? PaymentMethods
+    {
+        get => Payments?.ConvertAll(method => new PointPayment(method));
+        init => Payments = value?.ConvertAll(payment => payment.Method);
+    }
 
     /// <summary>
     /// Confirmation type required.
     /// </summary>
-    [JsonPropertyName("confirmationRequired")]
-    public bool? ConfirmationRequired { get; init; }
+    [JsonIgnore]
+    public bool? ConfirmationRequired
+    {
+        get => ConfirmationType == null ? null : ConfirmationType != "CONTACT_NOT_REQUIRED";
+        init => ConfirmationType = value switch
+        {
+            true => "AWAIT_CONTACT",
+            false => "CONTACT_NOT_REQUIRED",
+            null => null
+        };
+    }
+
+    public string? ConfirmationType { get; init; }
+    public string? Status { get; init; }
+    public List<PointLocation>? Locations { get; init; }
+    public DateTimeOffset? CreatedAt { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
 }
 
 /// <summary>
@@ -124,7 +161,7 @@ public record Address
     /// <summary>
     /// Postal code.
     /// </summary>
-    [JsonPropertyName("postCode")]
+    [JsonPropertyName("zipCode")]
     public string? PostCode { get; init; }
 
     /// <summary>
@@ -136,7 +173,7 @@ public record Address
     /// <summary>
     /// Province/state.
     /// </summary>
-    [JsonPropertyName("province")]
+    [JsonPropertyName("state")]
     public string? Province { get; init; }
 
     /// <summary>
@@ -154,13 +191,13 @@ public record Coordinates
     /// <summary>
     /// Latitude.
     /// </summary>
-    [JsonPropertyName("latitude")]
+    [JsonPropertyName("lat")]
     public decimal? Latitude { get; init; }
 
     /// <summary>
     /// Longitude.
     /// </summary>
-    [JsonPropertyName("longitude")]
+    [JsonPropertyName("lon")]
     public decimal? Longitude { get; init; }
 }
 
@@ -169,6 +206,40 @@ public record Coordinates
 /// </summary>
 public record OpeningHours
 {
+    internal static OpeningHours FromList(List<OpenHour> hours)
+    {
+        var byDay = hours.ToLookup(hour => hour.DayOfWeek, hour => new TimeRange { From = hour.From, To = hour.To });
+        return new OpeningHours
+        {
+            Monday = byDay["MONDAY"].ToList(),
+            Tuesday = byDay["TUESDAY"].ToList(),
+            Wednesday = byDay["WEDNESDAY"].ToList(),
+            Thursday = byDay["THURSDAY"].ToList(),
+            Friday = byDay["FRIDAY"].ToList(),
+            Saturday = byDay["SATURDAY"].ToList(),
+            Sunday = byDay["SUNDAY"].ToList()
+        };
+    }
+
+    internal List<OpenHour> ToList()
+    {
+        var hours = new List<OpenHour>();
+        Add("MONDAY", Monday);
+        Add("TUESDAY", Tuesday);
+        Add("WEDNESDAY", Wednesday);
+        Add("THURSDAY", Thursday);
+        Add("FRIDAY", Friday);
+        Add("SATURDAY", Saturday);
+        Add("SUNDAY", Sunday);
+        return hours;
+
+        void Add(string day, List<TimeRange>? ranges)
+        {
+            if (ranges != null)
+                hours.AddRange(ranges.Select(range => new OpenHour(day, range.From, range.To)));
+        }
+    }
+
     /// <summary>
     /// Monday hours.
     /// </summary>
@@ -229,3 +300,7 @@ public record TimeRange
     [JsonPropertyName("to")]
     public string? To { get; init; }
 }
+
+public record OpenHour(string DayOfWeek, string? From, string? To);
+public record PointPayment(string Method);
+public record PointLocation(string Id);

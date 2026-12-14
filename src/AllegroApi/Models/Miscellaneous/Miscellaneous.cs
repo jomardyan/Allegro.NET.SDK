@@ -404,6 +404,8 @@ public record CompatibilityListSupportedCategoriesDto
 /// </summary>
 public record CompatibilitySupportedCategory
 {
+    public CompatibilityValidationRules? ValidationRules { get; init; }
+
     /// <summary>
     /// Category identifier.
     /// </summary>
@@ -434,6 +436,11 @@ public record CompatibilitySupportedCategory
 /// </summary>
 public record CompatibilityList
 {
+    public string? Id { get; init; }
+
+    [JsonPropertyName("items")]
+    public List<CompatibilityListItem>? ItemDetails { get; init; }
+
     /// <summary>
     /// Type of compatibility list (MANUAL or PRODUCT_BASED).
     /// </summary>
@@ -443,8 +450,12 @@ public record CompatibilityList
     /// <summary>
     /// List of compatible items.
     /// </summary>
-    [JsonPropertyName("items")]
-    public List<string>? Items { get; init; }
+    [JsonIgnore]
+    public List<string>? Items
+    {
+        get => ItemDetails?.Select(item => item.Text ?? item.Id ?? string.Empty).ToList();
+        init => ItemDetails = value?.Select(text => new CompatibilityListItem { Type = "TEXT", Text = text }).ToList();
+    }
 }
 
 /// <summary>
@@ -545,8 +556,19 @@ public record PlaceBidRequest
     /// <summary>
     /// Bid amount.
     /// </summary>
-    [JsonPropertyName("amount")]
+    [JsonIgnore]
     public decimal Amount { get; init; }
+
+    /// <summary>ISO 4217 currency of the auction. Defaults to PLN.</summary>
+    [JsonIgnore]
+    public string Currency { get; init; } = "PLN";
+
+    [JsonPropertyName("maxAmount")]
+    public Common.Money MaxAmount => new()
+    {
+        Amount = Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        Currency = Currency
+    };
 }
 
 /// <summary>
@@ -554,6 +576,11 @@ public record PlaceBidRequest
 /// </summary>
 public record PlaceBidResponse
 {
+    public Common.Money? MaxAmount { get; init; }
+    public bool? MinimalPriceMet { get; init; }
+    public bool HighBidder { get; init; }
+    public BidAuction? Auction { get; init; }
+
     /// <summary>
     /// Bid identifier.
     /// </summary>
@@ -564,7 +591,13 @@ public record PlaceBidResponse
     /// Indicates if bid was successful.
     /// </summary>
     [JsonPropertyName("success")]
-    public bool Success { get; init; }
+    public bool Success
+    {
+        get => _success ?? MaxAmount != null;
+        init => _success = value;
+    }
+
+    private readonly bool? _success;
 
     /// <summary>
     /// Message about bid result.
@@ -572,3 +605,17 @@ public record PlaceBidResponse
     [JsonPropertyName("message")]
     public string? Message { get; init; }
 }
+
+public record CompatibilityValidationRules(int? MaxRows, int? MaxCharactersPerLine);
+
+public record CompatibilityListItem
+{
+    public string? Type { get; init; }
+    public string? Text { get; init; }
+    public string? Id { get; init; }
+    public List<CompatibilityAdditionalInfo>? AdditionalInfo { get; init; }
+}
+
+public record CompatibilityAdditionalInfo(string Value);
+
+public record BidAuction(Common.Money? CurrentPrice);

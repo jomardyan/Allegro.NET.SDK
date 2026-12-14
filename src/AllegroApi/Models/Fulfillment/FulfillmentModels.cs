@@ -97,6 +97,10 @@ public record AdvanceShipNoticeListItem
 /// </summary>
 public record AdvanceShipNoticeResponse
 {
+    /// <summary>Version supplied by the server for conditional updates.</summary>
+    [JsonIgnore]
+    public string? ETag { get; init; }
+
     /// <summary>
     /// Gets the UUID identifier of ASN.
     /// </summary>
@@ -161,6 +165,13 @@ public record AdvanceShipNoticeResponse
     /// Gets the volume in cubic centimeters.
     /// </summary>
     [JsonPropertyName("volumeInCc")]
+    public decimal? VolumeInCubicCentimeters
+    {
+        get => VolumeInCc?.Value;
+        init => VolumeInCc = value.HasValue ? new AsnVolume { Value = value } : null;
+    }
+
+    [JsonIgnore]
     public AsnVolume? VolumeInCc { get; init; }
 }
 
@@ -169,6 +180,8 @@ public record AdvanceShipNoticeResponse
 /// </summary>
 public record CreateAdvanceShipNoticeRequest
 {
+    public decimal? DeclaredVolumeInCc { get; init; }
+
     /// <summary>
     /// Gets or sets the list of product items.
     /// </summary>
@@ -193,6 +206,13 @@ public record CreateAdvanceShipNoticeRequest
 /// </summary>
 public record UpdateSubmittedAdvanceShipNoticeRequest
 {
+    /// <summary>Required version from the ETag of the notice being edited.</summary>
+    [JsonIgnore]
+    public string? IfMatch { get; init; }
+
+    public decimal? DeclaredVolumeInCc { get; init; }
+    public List<ProductItem>? Items { get; init; }
+
     /// <summary>
     /// Gets or sets the handling unit information.
     /// </summary>
@@ -241,6 +261,8 @@ public record Product
 /// </summary>
 public record HandlingUnit
 {
+    public string? LabelsType { get; init; }
+
     /// <summary>
     /// Gets or sets the unit type (BOX, PALLET, CONTAINER).
     /// </summary>
@@ -259,6 +281,8 @@ public record HandlingUnit
 /// </summary>
 public record Labels
 {
+    public string? FileUrl { get; init; }
+
     /// <summary>
     /// Gets the status of labels.
     /// </summary>
@@ -271,22 +295,36 @@ public record Labels
 /// </summary>
 public record ShippingExtended
 {
+    public string? Method { get; init; }
+    public string? CountryCode { get; init; }
+    public string? TruckLicencePlate { get; init; }
+    public AsnThirdParty? ThirdParty { get; init; }
+    public AsnCourier? Courier { get; init; }
+
     /// <summary>
     /// Gets or sets the carrier name.
     /// </summary>
-    [JsonPropertyName("carrierName")]
-    public string? CarrierName { get; init; }
+    [JsonIgnore]
+    public string? CarrierName
+    {
+        get => Courier?.Name;
+        init => Courier = (Courier ?? new()) with { Name = value };
+    }
 
     /// <summary>
     /// Gets or sets the tracking number.
     /// </summary>
-    [JsonPropertyName("trackingNumber")]
-    public string? TrackingNumber { get; init; }
+    [JsonIgnore]
+    public string? TrackingNumber
+    {
+        get => Courier?.TrackingNumbers?.FirstOrDefault();
+        init => Courier = (Courier ?? new()) with { TrackingNumbers = value == null ? null : [value] };
+    }
 
     /// <summary>
     /// Gets or sets the estimated delivery date in ISO 8601 format.
     /// </summary>
-    [JsonPropertyName("estimatedDeliveryAt")]
+    [JsonPropertyName("estimatedTimeOfArrival")]
     public DateTime? EstimatedDeliveryAt { get; init; }
 }
 
@@ -379,6 +417,10 @@ public record SubmitCommandError
 /// </summary>
 public record ReceivingState
 {
+    public DateTimeOffset? UpdatedAt { get; init; }
+    public string? Stage { get; init; }
+    public string? DisplayNumber { get; init; }
+
     /// <summary>
     /// Gets the receiving progress percentage.
     /// </summary>
@@ -388,7 +430,7 @@ public record ReceivingState
     /// <summary>
     /// Gets the list of received items with details.
     /// </summary>
-    [JsonPropertyName("items")]
+    [JsonPropertyName("content")]
     public List<ReceivingStateItem>? Items { get; init; }
 }
 
@@ -397,22 +439,33 @@ public record ReceivingState
 /// </summary>
 public record ReceivingStateItem
 {
+    public Product? Product { get; init; }
+    public List<ReceivingStatus>? Received { get; init; }
+
     /// <summary>
     /// Gets the product identifier.
     /// </summary>
-    [JsonPropertyName("productId")]
-    public string? ProductId { get; init; }
+    [JsonIgnore]
+    public string? ProductId
+    {
+        get => Product?.Id;
+        init => Product = value == null ? null : new Product { Id = value };
+    }
 
     /// <summary>
     /// Gets the quantity received.
     /// </summary>
-    [JsonPropertyName("quantityReceived")]
-    public int? QuantityReceived { get; init; }
+    [JsonIgnore]
+    public int? QuantityReceived
+    {
+        get => Received?.Sum(entry => entry.Quantity);
+        init => Received = value.HasValue ? [new ReceivingStatus(value.Value, null, null)] : null;
+    }
 
     /// <summary>
     /// Gets the quantity expected.
     /// </summary>
-    [JsonPropertyName("quantityExpected")]
+    [JsonPropertyName("expected")]
     public int? QuantityExpected { get; init; }
 
     /// <summary>
@@ -427,10 +480,14 @@ public record ReceivingStateItem
 /// </summary>
 public record StockProductList
 {
+    /// <summary>Stock entries including the nested product and quantity breakdown.</summary>
+    [JsonIgnore]
+    public List<StockProduct> Stock => Products;
+
     /// <summary>
     /// Gets the list of stock products.
     /// </summary>
-    [JsonPropertyName("products")]
+    [JsonPropertyName("stock")]
     public List<StockProduct> Products { get; init; } = new();
 
     /// <summary>
@@ -451,23 +508,38 @@ public record StockProductList
 /// </summary>
 public record StockProduct
 {
+    public AvailableProduct? Product { get; init; }
+    public StockQuantity? Quantity { get; init; }
+
     /// <summary>
     /// Gets the product identifier (UUID).
     /// </summary>
-    [JsonPropertyName("id")]
-    public string Id { get; init; } = string.Empty;
+    [JsonIgnore]
+    public string Id
+    {
+        get => Product?.Id ?? string.Empty;
+        init => Product = (Product ?? new()) with { Id = value };
+    }
 
     /// <summary>
     /// Gets the product name.
     /// </summary>
-    [JsonPropertyName("name")]
-    public string? Name { get; init; }
+    [JsonIgnore]
+    public string? Name
+    {
+        get => Product?.Name;
+        init => Product = (Product ?? new()) with { Name = value };
+    }
 
     /// <summary>
     /// Gets the GTIN (Global Trade Item Number).
     /// </summary>
-    [JsonPropertyName("gtin")]
-    public string? Gtin { get; init; }
+    [JsonIgnore]
+    public string? Gtin
+    {
+        get => Product?.Gtin;
+        init => Product = (Product ?? new()) with { Gtin = value };
+    }
 
     /// <summary>
     /// Gets the offer identifier.
@@ -478,31 +550,48 @@ public record StockProduct
     /// <summary>
     /// Gets the total quantity.
     /// </summary>
-    [JsonPropertyName("totalQuantity")]
-    public int? TotalQuantity { get; init; }
+    [JsonIgnore]
+    public int? TotalQuantity
+    {
+        get => _totalQuantity ?? Available + Reserved + Unfulfillable;
+        init => _totalQuantity = value;
+    }
+    private readonly int? _totalQuantity;
 
     /// <summary>
     /// Gets the available quantity.
     /// </summary>
-    [JsonPropertyName("available")]
-    public int? Available { get; init; }
+    [JsonIgnore]
+    public int? Available
+    {
+        get => Quantity?.Available;
+        init => Quantity = (Quantity ?? new()) with { Available = value };
+    }
 
     /// <summary>
     /// Gets the reserved quantity.
     /// </summary>
-    [JsonPropertyName("reserved")]
-    public int? Reserved { get; init; }
+    [JsonIgnore]
+    public int? Reserved
+    {
+        get => Quantity?.OnOrder;
+        init => Quantity = (Quantity ?? new()) with { OnOrder = value };
+    }
 
     /// <summary>
     /// Gets the unfulfillable quantity.
     /// </summary>
-    [JsonPropertyName("unfulfillable")]
-    public int? Unfulfillable { get; init; }
+    [JsonIgnore]
+    public int? Unfulfillable
+    {
+        get => Quantity?.OnHold;
+        init => Quantity = (Quantity ?? new()) with { OnHold = value };
+    }
 
     /// <summary>
     /// Gets the sales statistics.
     /// </summary>
-    [JsonPropertyName("salesStats")]
+    [JsonPropertyName("sellingStats")]
     public SalesStats? SalesStats { get; init; }
 
     /// <summary>
@@ -523,10 +612,12 @@ public record StockProduct
 /// </summary>
 public record SalesStats
 {
+    public decimal? LastFourteenDaysAverage { get; init; }
+
     /// <summary>
     /// Gets the sales in last 30 days.
     /// </summary>
-    [JsonPropertyName("lastThirtyDaysSalesSum")]
+    [JsonPropertyName("lastThirtyDaysSum")]
     public int? LastThirtyDaysSalesSum { get; init; }
 
     /// <summary>
@@ -541,6 +632,8 @@ public record SalesStats
 /// </summary>
 public record ReserveInfo
 {
+    public string? Status { get; init; }
+
     /// <summary>
     /// Gets the number of days until out of stock.
     /// </summary>
@@ -553,6 +646,8 @@ public record ReserveInfo
 /// </summary>
 public record StorageFee
 {
+    public StockStorageFeeDetails? Details { get; init; }
+
     /// <summary>
     /// Gets the fee status.
     /// </summary>
@@ -562,25 +657,37 @@ public record StorageFee
     /// <summary>
     /// Gets the net amount.
     /// </summary>
-    [JsonPropertyName("amountNet")]
-    public decimal? AmountNet { get; init; }
+    [JsonIgnore]
+    public decimal? AmountNet
+    {
+        get => Details?.AmountNet;
+        init => Details = (Details ?? new()) with { AmountNet = value };
+    }
 
     /// <summary>
     /// Gets the gross amount.
     /// </summary>
-    [JsonPropertyName("amountGross")]
-    public decimal? AmountGross { get; init; }
+    [JsonIgnore]
+    public decimal? AmountGross
+    {
+        get => Details?.AmountGross;
+        init => Details = (Details ?? new()) with { AmountGross = value };
+    }
 
     /// <summary>
     /// Gets the number of items with storage fee.
     /// </summary>
-    [JsonPropertyName("itemCount")]
-    public int? ItemCount { get; init; }
+    [JsonIgnore]
+    public int? ItemCount
+    {
+        get => Details?.ChargedItemsQuantity;
+        init => Details = (Details ?? new()) with { ChargedItemsQuantity = value };
+    }
 
     /// <summary>
     /// Gets the fee charge date in ISO 8601 format.
     /// </summary>
-    [JsonPropertyName("chargeDate")]
+    [JsonPropertyName("feeStatusAt")]
     public DateTime? ChargeDate { get; init; }
 }
 
@@ -616,7 +723,7 @@ public record FulfillmentParcel
     /// <summary>
     /// Gets the tracking number.
     /// </summary>
-    [JsonPropertyName("trackingNumber")]
+    [JsonPropertyName("waybill")]
     public string? TrackingNumber { get; init; }
 
     /// <summary>
@@ -637,6 +744,9 @@ public record FulfillmentParcel
 /// </summary>
 public record FulfillmentParcelItem
 {
+    public string? OfferId { get; init; }
+    public List<string>? SerialNumbers { get; init; }
+
     /// <summary>
     /// Gets the product identifier.
     /// </summary>
@@ -658,8 +768,12 @@ public record FulfillmentParcelItem
     /// <summary>
     /// Gets the serial number.
     /// </summary>
-    [JsonPropertyName("serialNumber")]
-    public string? SerialNumber { get; init; }
+    [JsonIgnore]
+    public string? SerialNumber
+    {
+        get => SerialNumbers?.FirstOrDefault();
+        init => SerialNumbers = value == null ? null : [value];
+    }
 }
 
 /// <summary>
@@ -706,8 +820,15 @@ public record AvailableProduct
     /// <summary>
     /// Gets the GTIN.
     /// </summary>
-    [JsonPropertyName("gtin")]
-    public string? Gtin { get; init; }
+    [JsonIgnore]
+    public string? Gtin
+    {
+        get => Gtins?.FirstOrDefault();
+        init => Gtins = value == null ? null : [value];
+    }
+
+    public List<string>? Gtins { get; init; }
+    public string? Image { get; init; }
 }
 
 /// <summary>
@@ -746,15 +867,15 @@ public record TaxIdResponse
 public record FulfillmentRemovalPreference
 {
     /// <summary>
-    /// Gets or sets the removal type (e.g., RETURN, DESTROY).
+    /// Gets or sets the removal type (WITHDRAWAL or DISPOSAL).
     /// </summary>
-    [JsonPropertyName("type")]
+    [JsonPropertyName("operation")]
     public string Type { get; init; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the delivery address for returned items.
     /// </summary>
-    [JsonPropertyName("deliveryAddress")]
+    [JsonPropertyName("address")]
     public RemovalDeliveryAddress? DeliveryAddress { get; init; }
 }
 
@@ -763,6 +884,10 @@ public record FulfillmentRemovalPreference
 /// </summary>
 public record RemovalDeliveryAddress
 {
+    public string? Company { get; init; }
+    public RemovalPhone? Phone { get; init; }
+    public string? AdditionalInfo { get; init; }
+
     /// <summary>
     /// Gets or sets the street name.
     /// </summary>
@@ -778,7 +903,7 @@ public record RemovalDeliveryAddress
     /// <summary>
     /// Gets or sets the postal code.
     /// </summary>
-    [JsonPropertyName("postCode")]
+    [JsonPropertyName("postalCode")]
     public string? PostCode { get; init; }
 
     /// <summary>
@@ -790,3 +915,11 @@ public record RemovalDeliveryAddress
 
 /// <summary>The seller's assigned One Fulfillment warehouse.</summary>
 public record FulfillmentWarehouse(string Id, string Name, Offers.Location Location);
+
+public record AsnCourier(string? Id = null, string? Name = null, List<string>? TrackingNumbers = null);
+public record AsnThirdParty(string? Name, string? OrderNumber);
+public record ReceivingStatus(int Quantity, string? ReceivedType, string? ReasonCode);
+public record StockQuantity(int? Available = null, int? OnOrder = null, int? OnHold = null);
+public record StockStorageFeeDetails(
+    int? ChargedItemsQuantity = null, decimal? AmountNet = null, decimal? AmountGross = null, string? Currency = null);
+public record RemovalPhone(string CountryCode, string Number);

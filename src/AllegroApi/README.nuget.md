@@ -18,7 +18,7 @@ A modern .NET client library for the [Allegro REST API](https://developer.allegr
 
 **Modern Async** - All API calls use async/await patterns with cancellation token support for efficient resource usage.
 
-**Production Ready** - Automatic retry logic with exponential backoff, 11 specialized exception types, rate limit handling, and over 200 unit tests.
+**Reliability** - Cancellation, typed exceptions, automatic token refresh, rate limit handling and exponential backoff.
 
 **Multi-Environment** - Switch between production and sandbox environments without code changes.
 
@@ -38,24 +38,18 @@ Install-Package AllegroApi
 
 ```csharp
 using AllegroApi;
+using AllegroApi.Models.Orders;
+using AllegroApi.Models.Products;
 
-// Production environment
-var client = AllegroApiClient.CreateProduction("your-access-token");
-
-// Sandbox environment (for testing)
-var sandboxClient = AllegroApiClient.CreateSandbox("your-sandbox-token");
-
-// Get categories
+// Use a seller access token with permission to read orders.
+using var client = AllegroApiClient.CreateSandbox("your-sandbox-access-token");
 var categories = await client.Categories.GetCategoriesAsync();
-
-// Search products
-var products = await client.Products.SearchProductsByPhraseAsync("laptop");
-
-// Get orders
+var products = await client.Products.SearchProductsAsync(new ProductSearchParams { Phrase = "laptop" });
 var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams
 {
-    Status = "READY_FOR_PROCESSING"
+    Status = ["READY_FOR_PROCESSING"]
 });
+Console.WriteLine($"Ready orders: {orders.TotalCount}");
 ```
 
 ## Allegro API news
@@ -66,53 +60,73 @@ See [examples and migration notes](https://github.com/jomardyan/Allegro.NET.SDK#
 
 ## Core Capabilities
 
+Each example uses the sandbox `client` from Quick Start. Supply IDs from your sandbox account.
+
 ### Offer Management
 ```csharp
-// Create, update, delete offers
-await client.Offers.CreateProductOfferAsync(request);
-await client.Offers.UpdateOfferAsync(offerId, request);
-await client.Offers.DeleteOfferAsync(offerId);
+using AllegroApi.Models.Offers;
 
-// Search and filter offers
-await client.Offers.SearchOffersAsync(new OfferSearchParams
+var matches = await client.Offers.SearchOffersAsync(new OfferSearchParams
 {
     Name = "iPhone",
-    PublicationStatus = new[] { "ACTIVE" }
+    PublicationStatus = ["ACTIVE"]
+});
+
+// To edit an existing offer, supply its ID and only the fields you want to change.
+await client.Offers.EditProductOfferAsync("offer-id", new SaleProductOfferPatchRequestV1
+{
+    Stock = new Stock { Available = 10 }
 });
 ```
 
 ### Order Processing
 ```csharp
-// Get orders with filters
+using AllegroApi.Models.Orders;
+
 var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams
 {
-    Status = "READY_FOR_PROCESSING"
+    Status = ["READY_FOR_PROCESSING"],
+    Sort = "-lineItems.boughtAt"
 });
 
-// Update fulfillment status
-await client.Orders.UpdateFulfillmentStatusAsync(orderId, request);
+// After shipping, pass the ID of the order you dispatched.
+var order = await client.Orders.GetOrderAsync("shipped-order-id");
+await client.Orders.UpdateFulfillmentStatusAsync(order.Id, new FulfillmentUpdateRequest
+{
+    Status = "SENT",
+    Revision = order.Revision
+});
 ```
 
 ### Fulfillment
 ```csharp
-// Create Advance Ship Notice
-var asn = await client.Fulfillment.CreateAdvanceShipNoticeAsync(asnRequest);
+using AllegroApi.Models.Fulfillment;
 
-// Submit for processing
-await client.Fulfillment.SubmitAdvanceShipNoticeAsync(asn.Id, submitCommand);
-
-// Check stock levels
 var stock = await client.Fulfillment.GetFulfillmentStockAsync(limit: 50);
+var notice = await client.Fulfillment.CreateAdvanceShipNoticeAsync(new CreateAdvanceShipNoticeRequest
+{
+    Items = [new ProductItem { Product = new Product { Id = "product-id" }, Quantity = 100 }],
+    HandlingUnit = new HandlingUnit { UnitType = "BOX", Amount = 2 }
+});
+
+// Submit after completing the shipping details for your delivery method.
+var commandId = Guid.NewGuid().ToString();
+var submission = await client.Fulfillment.SubmitAdvanceShipNoticeAsync(commandId, new SubmitCommand
+{
+    Input = new SubmitCommandInput { AdvanceShipNoticeId = notice.Id }
+});
 ```
 
 ## Error Handling
 
-The library provides 11 specialized exception types:
+The following example handles common errors when fetching an offer.
 
 ```csharp
+using AllegroApi.Exceptions;
+
 try
 {
-    var offer = await client.Offers.GetProductOfferAsync(offerId);
+    var offer = await client.Offers.GetProductOfferAsync("offer-id");
 }
 catch (AllegroNotFoundException)
 {
@@ -123,13 +137,14 @@ catch (AllegroBadRequestException ex)
     // 400 - Validation errors
     foreach (var error in ex.ValidationErrors)
     {
-        Console.WriteLine($"{error.Field}: {error.Message}");
+        Console.WriteLine($"{error.Path}: {error.Message}");
     }
 }
 catch (AllegroRateLimitException ex)
 {
     // 429 - Rate limit exceeded
-    await Task.Delay(TimeSpan.FromSeconds(ex.RetryAfterSeconds));
+    var delay = TimeSpan.FromSeconds(ex.RetryAfterSeconds ?? 60);
+    Console.WriteLine($"Rate limited. Wait {delay} before retrying.");
 }
 catch (AllegroAuthenticationException)
 {
@@ -142,6 +157,9 @@ catch (AllegroAuthenticationException)
 ## Configuration
 
 ```csharp
+using AllegroApi;
+using AllegroApi.Configuration;
+
 var options = new AllegroApiOptions
 {
     AccessToken = "your-token",
@@ -151,8 +169,10 @@ var options = new AllegroApiOptions
     RetryDelayMilliseconds = 1000,
     AcceptLanguage = "en-US" // pl-PL, en-US, uk-UA, cs-CZ, sk-SK, hu-HU
 };
-var client = new AllegroApiClient(options);
+using var client = new AllegroApiClient(options);
 ```
+
+By default only GET, PUT and DELETE retry timeouts, network errors and transient server failures. Enable `RetryNonIdempotentRequests` only when POST and PATCH are safe to replay. All methods can retry a 429 rejection. When supplying your own `HttpClient`, disable automatic redirects on the primary handler.
 
 ## Requirements
 

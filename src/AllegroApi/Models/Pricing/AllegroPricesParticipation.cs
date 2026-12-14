@@ -79,6 +79,10 @@ public record OfferStatusQueryRequestDto
 /// </summary>
 public record OfferStatusFilterDto
 {
+    /// <summary>DISCOUNT_OPPORTUNITY or DISCOUNT_RECOMMENDATION.</summary>
+    [JsonPropertyName("substatus")]
+    public string? Substatus { get; init; }
+
     /// <summary>
     /// Offer identifiers to filter by.
     /// </summary>
@@ -133,6 +137,11 @@ public record OfferStatusQueryResponseDto
 /// </summary>
 public record OfferStatusItemDto
 {
+    public OfferStatusDiscount? Discount { get; init; }
+    public OfferPriceReduction? RecommendedPriceReduction { get; init; }
+    public OfferPriceReduction? DeclaredPriceReduction { get; init; }
+    public OfferPriceReduction? ActualPriceReduction { get; init; }
+
     /// <summary>
     /// Offer identifier.
     /// </summary>
@@ -450,4 +459,15 @@ public record SubsidySubmitOfferItem
     /// </summary>
     [JsonPropertyName("errors")]
     public List<SubsidyOfferError>? Errors { get; init; }
+}
+
+public record OfferStatusDiscount(bool Opportunity);
+
+public record OfferPriceReduction
+{
+    public string? SellerMaxDeclaredPercentage { get; init; }
+    public SubsidyMoney? SellerMaxDeclaredDiscount { get; init; }
+    public SubsidyMoney? SellerDiscount { get; init; }
+    public SubsidyMoney? AllegroDiscount { get; init; }
+    public SubsidyMoney? FinalPriceForTheBuyer { get; init; }
 }

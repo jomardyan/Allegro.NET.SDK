@@ -7,6 +7,8 @@ namespace AllegroApi.Models.ShipmentManagement;
 /// </summary>
 public record PickupProposalsRequestDto
 {
+    public DateOnly? ReadyDate { get; init; }
+
     /// <summary>
     /// List of shipment identifiers for pickup.
     /// </summary>
@@ -25,6 +27,9 @@ public record PickupProposalsRequestDto
 /// </summary>
 public record PickupProposalsResponseDto
 {
+    public List<PickupDateProposalsDto>? Proposals { get; init; }
+    public ShipmentAddressDto? Address { get; init; }
+
     /// <summary>
     /// Proposed pickup date.
     /// </summary>
@@ -61,10 +66,18 @@ public record TimeSlotDto
 /// </summary>
 public record PickupCreateCommandDto
 {
+    /// <summary>Optional nested input. When omitted the existing command fields populate the input.</summary>
+    public PickupCreateRequestDto? Input { get; init; }
+
+    internal PickupCreateRequestDto ToInput() => Input ?? new PickupCreateRequestDto(
+        ShipmentIds,
+        Date.HasValue ? new PickupTimeDto(DateOnly.FromDateTime(Date.Value), TimeSlot?.From, TimeSlot?.To) : null,
+        Address?.ToAddress());
+
     /// <summary>
     /// Command identifier (UUID).
     /// </summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName("commandId")]
     public string? Id { get; init; }
 
     /// <summary>
@@ -97,14 +110,16 @@ public record PickupCreateCommandDto
 /// </summary>
 public record CreatePickupCommandStatusDto
 {
+    public string? CarrierPickupId { get; init; }
+
     /// <summary>
     /// Command identifier.
     /// </summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName("commandId")]
     public string? Id { get; init; }
 
     /// <summary>
-    /// Command status (e.g., "PENDING", "SUCCESS", "FAILED").
+    /// Command status (e.g., "IN_PROGRESS", "SUCCESS", "ERROR").
     /// </summary>
     [JsonPropertyName("status")]
     public string? Status { get; init; }
@@ -116,7 +131,7 @@ public record CreatePickupCommandStatusDto
     public string? PickupId { get; init; }
 
     /// <summary>
-    /// Error details (if status is FAILED).
+    /// Error details (if status is ERROR).
     /// </summary>
     [JsonPropertyName("errors")]
     public List<ErrorDto>? Errors { get; init; }
@@ -127,6 +142,11 @@ public record CreatePickupCommandStatusDto
 /// </summary>
 public record PickupDto
 {
+    public string? CarrierPickupId { get; init; }
+    public string? Carrier { get; init; }
+    public string? PickupCarrier { get; init; }
+    public List<string>? Waybills { get; init; }
+
     /// <summary>
     /// Pickup identifier.
     /// </summary>
@@ -169,3 +189,12 @@ public record PickupDto
     [JsonPropertyName("createdAt")]
     public DateTime? CreatedAt { get; init; }
 }
+
+public record PickupTimeDto(DateOnly Date, string? MinTime, string? MaxTime);
+
+public record PickupDateProposalsDto(string ShipmentId, List<PickupTimeDto> PickupTimes);
+
+public record PickupCreateRequestDto(
+    List<string>? ShipmentIds,
+    PickupTimeDto? PickupTime,
+    ShipmentProposalAddressDto? Address);

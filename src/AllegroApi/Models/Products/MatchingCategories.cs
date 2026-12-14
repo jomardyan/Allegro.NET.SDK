@@ -10,7 +10,7 @@ public record MatchingCategoriesResponse
     /// <summary>
     /// List of matching categories.
     /// </summary>
-    [JsonPropertyName("categories")]
+    [JsonPropertyName("matchingCategories")]
     public List<MatchingCategory>? Categories { get; init; }
 }
 
@@ -19,6 +19,9 @@ public record MatchingCategoriesResponse
 /// </summary>
 public record MatchingCategory
 {
+    [JsonPropertyName("parent")]
+    public MatchingCategory? Parent { get; init; }
+
     /// <summary>
     /// Category identifier.
     /// </summary>

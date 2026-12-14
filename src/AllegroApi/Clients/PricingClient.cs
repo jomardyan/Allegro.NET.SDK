@@ -58,15 +58,11 @@ public class PricingClient
         if (offerIds.Count == 0 || offerIds.Count > 20)
             throw new ArgumentException("Offer IDs list must contain between 1 and 20 items.", nameof(offerIds));
 
-        var queryParams = new Dictionary<string, string>();
-        for (int i = 0; i < offerIds.Count; i++)
-        {
-            queryParams[$"offer.id"] = offerIds[i];
-        }
+        if (offerIds.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Offer IDs cannot be empty.", nameof(offerIds));
 
-        return await _httpClient.GetAsync<OfferQuotesDto>(
-            "/pricing/offer-quotes",
-            queryParams,
-            cancellationToken);
+        var query = offerIds.Select(id => new KeyValuePair<string, string>("offer.id", id)).ToList();
+        return await _httpClient.SendJsonAsync<OfferQuotesDto>(
+            HttpMethod.Get, "/pricing/offer-quotes", cancellationToken, query).ConfigureAwait(false);
     }
 }

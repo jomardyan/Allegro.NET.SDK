@@ -24,7 +24,15 @@ public record OfferBundleDTO
     /// Bundle publication information.
     /// </summary>
     [JsonPropertyName("publication")]
-    public BundlePublicationDTO? Publication { get; init; }
+    public List<BundlePublicationDTO>? Publications { get; init; }
+
+    /// <summary>First marketplace publication. Use Publications for all marketplaces.</summary>
+    [JsonIgnore]
+    public BundlePublicationDTO? Publication
+    {
+        get => Publications?.FirstOrDefault();
+        init => Publications = value is null ? null : [value];
+    }
 
     /// <summary>
     /// Bundle discounts per marketplace.

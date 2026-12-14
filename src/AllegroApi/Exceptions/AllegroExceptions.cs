@@ -220,6 +220,9 @@ public class AllegroRateLimitException : AllegroApiException
 /// </summary>
 public class AllegroServerException : AllegroApiException
 {
+    /// <summary>Delay requested by the server, when supplied.</summary>
+    public int? RetryAfterSeconds { get; set; }
+
     public AllegroServerException(string message, HttpStatusCode statusCode) 
         : base(message, statusCode) { }
 }

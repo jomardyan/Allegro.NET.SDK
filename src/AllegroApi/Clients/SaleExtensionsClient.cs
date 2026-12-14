@@ -66,7 +66,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(bundleId);
         return _httpClient.GetAsync<OfferBundleDTO>(
-            $"/sale/bundles/{bundleId}",
+            $"/sale/bundles/{AllegroHttpClient.PathSegment(bundleId)}",
             null,
             cancellationToken);
     }
@@ -82,7 +82,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(bundleId);
         return _httpClient.DeleteAsync(
-            $"/sale/bundles/{bundleId}",
+            $"/sale/bundles/{AllegroHttpClient.PathSegment(bundleId)}",
             null,
             cancellationToken);
     }
@@ -102,7 +102,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(bundleId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<UpdateOfferBundleDiscountDTO, OfferBundleDTO>(
-            $"/sale/bundles/{bundleId}/discount",
+            $"/sale/bundles/{AllegroHttpClient.PathSegment(bundleId)}/discount",
             request,
             null,
             cancellationToken);
@@ -168,7 +168,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(bundleId);
         return _httpClient.GetAsync<FlexibleBundleGetDTO>(
-            $"/sale/flexible-bundles/{bundleId}",
+            $"/sale/flexible-bundles/{AllegroHttpClient.PathSegment(bundleId)}",
             null,
             cancellationToken);
     }
@@ -188,7 +188,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(bundleId);
         ArgumentNullException.ThrowIfNull(bundle);
         return _httpClient.PutAsync<FlexibleBundleUpdateDTO, FlexibleBundleGetDTO>(
-            $"/sale/flexible-bundles/{bundleId}",
+            $"/sale/flexible-bundles/{AllegroHttpClient.PathSegment(bundleId)}",
             bundle,
             null,
             cancellationToken);
@@ -205,7 +205,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(bundleId);
         return _httpClient.DeleteAsync(
-            $"/sale/flexible-bundles/{bundleId}",
+            $"/sale/flexible-bundles/{AllegroHttpClient.PathSegment(bundleId)}",
             null,
             cancellationToken);
     }
@@ -215,17 +215,64 @@ public class SaleExtensionsClient
     #region Loyalty Promotions
 
     /// <summary>
-    /// Gets a list of loyalty promotions.
+    /// Gets the first page of each promotion type (four requests).
+    /// Use GetLoyaltyPromotionsByTypeAsync to page through one type.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of loyalty promotions.</returns>
-    public System.Threading.Tasks.Task<LoyaltyPromotionsList> GetLoyaltyPromotionsAsync(
+    public async System.Threading.Tasks.Task<LoyaltyPromotionsList> GetLoyaltyPromotionsAsync(
         CancellationToken cancellationToken = default)
     {
-        return _httpClient.GetAsync<LoyaltyPromotionsList>(
-            "/sale/loyalty/promotions",
-            null,
-            cancellationToken);
+        // Allegro requires a single promotionType per request.
+        var promotions = new List<LoyaltyPromotion>();
+        long totalCount = 0;
+        foreach (var type in new[] { "MULTIPACK", "CROSS_MULTIPACK", "LARGE_ORDER_DISCOUNT", "WHOLESALE_PRICE_LIST" })
+        {
+            var page = await GetLoyaltyPromotionsByTypeAsync(type, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (page.Promotions != null)
+                promotions.AddRange(page.Promotions.Select(promotion => promotion with { Type = type }));
+            totalCount += page.TotalCount;
+        }
+        return new LoyaltyPromotionsList { Promotions = promotions, TotalCount = totalCount };
+    }
+
+    /// <summary>Gets one page of promotions of a specific type, optionally filtered by offer.</summary>
+    public System.Threading.Tasks.Task<LoyaltyPromotionsList> GetLoyaltyPromotionsByTypeAsync(
+        string promotionType,
+        string? offerId = null,
+        int limit = 50,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(promotionType);
+        if (limit is < 1 or > 5000) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (offset is < 0 or > 49999) throw new ArgumentOutOfRangeException(nameof(offset));
+
+        var query = new Dictionary<string, string>
+        {
+            ["promotionType"] = promotionType,
+            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["offset"] = offset.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        if (offerId != null) query["offer.id"] = offerId;
+        return _httpClient.GetAsync<LoyaltyPromotionsList>("/sale/loyalty/promotions", query, cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates a loyalty promotion for a seller whose base marketplace is allegro-pl.
+    /// </summary>
+    /// <param name="request">Benefits and criteria selecting the offers for the promotion.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<SellerRebateDto> CreateLoyaltyPromotionAsync(
+        SellerCreateRebateRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Benefits is not { Count: > 0 } || request.OfferCriteria is not { Count: > 0 })
+            throw new ArgumentException("A promotion requires benefits and offer criteria.", nameof(request));
+
+        return _httpClient.PostAsync<SellerCreateRebateRequestDto, SellerRebateDto>(
+            "/sale/loyalty/promotions", request, null, cancellationToken);
     }
 
     /// <summary>
@@ -240,7 +287,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(promotionId);
         return _httpClient.GetAsync<SellerRebateDto>(
-            $"/sale/loyalty/promotions/{promotionId}",
+            $"/sale/loyalty/promotions/{AllegroHttpClient.PathSegment(promotionId)}",
             null,
             cancellationToken);
     }
@@ -260,7 +307,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(promotionId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<SellerCreateRebateRequestDto, SellerRebateDto>(
-            $"/sale/loyalty/promotions/{promotionId}",
+            $"/sale/loyalty/promotions/{AllegroHttpClient.PathSegment(promotionId)}",
             request,
             null,
             cancellationToken);
@@ -277,7 +324,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(promotionId);
         return _httpClient.DeleteAsync(
-            $"/sale/loyalty/promotions/{promotionId}",
+            $"/sale/loyalty/promotions/{AllegroHttpClient.PathSegment(promotionId)}",
             null,
             cancellationToken);
     }
@@ -344,6 +391,20 @@ public class SaleExtensionsClient
     }
 
     /// <summary>
+    /// Gets the tags assigned to one offer, including hidden tags.
+    /// </summary>
+    /// <param name="offerId">Offer identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<OfferTagsList> GetAssignedOfferTagsAsync(
+        string offerId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(offerId);
+        return _httpClient.GetAsync<OfferTagsList>(
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/tags", null, cancellationToken);
+    }
+
+    /// <summary>
     /// Assigns a tag to an offer.
     /// </summary>
     /// <param name="offerId">The offer identifier.</param>
@@ -357,7 +418,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PostAsync<AssignTagRequest>(
-            $"/sale/offers/{offerId}/tags",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/tags",
             request,
             null,
             cancellationToken);
@@ -377,7 +438,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(tagId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<TagRequest>(
-            $"/sale/offer-tags/{tagId}",
+            $"/sale/offer-tags/{AllegroHttpClient.PathSegment(tagId)}",
             request,
             null,
             cancellationToken);
@@ -394,7 +455,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(tagId);
         return _httpClient.DeleteAsync(
-            $"/sale/offer-tags/{tagId}",
+            $"/sale/offer-tags/{AllegroHttpClient.PathSegment(tagId)}",
             null,
             cancellationToken);
     }
@@ -451,7 +512,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(marketplaceId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<TurnoverDiscountRequest, TurnoverDiscountDto>(
-            $"/sale/turnover-discount/{marketplaceId}",
+            $"/sale/turnover-discount/{AllegroHttpClient.PathSegment(marketplaceId)}",
             request,
             null,
             cancellationToken);
@@ -470,7 +531,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(marketplaceId);
         return _httpClient.PutAsync<object, TurnoverDiscountDto>(
-            $"/sale/turnover-discount/{marketplaceId}/deactivate",
+            $"/sale/turnover-discount/{AllegroHttpClient.PathSegment(marketplaceId)}/deactivate",
             new { },
             null,
             cancellationToken);
@@ -506,7 +567,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<OfferPromoOptions>(
-            $"/sale/offers/{offerId}/promo-options",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/promo-options",
             null,
             cancellationToken);
     }
@@ -526,7 +587,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(modifications);
         return _httpClient.PostAsync<PromoOptionsModifications, OfferPromoOptions>(
-            $"/sale/offers/{offerId}/promo-options-modification",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/promo-options-modification",
             modifications,
             null,
             cancellationToken);
@@ -571,7 +632,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(commandId);
         ArgumentNullException.ThrowIfNull(command);
         return _httpClient.PutAsync<PromoOptionsCommand, PromoGeneralReport>(
-            $"/sale/offers/promo-options-commands/{commandId}",
+            $"/sale/offers/promo-options-commands/{AllegroHttpClient.PathSegment(commandId)}",
             command,
             null,
             cancellationToken);
@@ -589,7 +650,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<PromoGeneralReport>(
-            $"/sale/offers/promo-options-commands/{commandId}",
+            $"/sale/offers/promo-options-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -616,7 +677,7 @@ public class SaleExtensionsClient
             queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<PromoModificationReport>(
-            $"/sale/offers/promo-options-commands/{commandId}/tasks",
+            $"/sale/offers/promo-options-commands/{AllegroHttpClient.PathSegment(commandId)}/tasks",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -687,7 +748,7 @@ public class SaleExtensionsClient
     {
         ArgumentNullException.ThrowIfNull(groupId);
         return _httpClient.GetAsync<AdditionalServicesGroupResponse>(
-            $"/sale/offer-additional-services/groups/{groupId}",
+            $"/sale/offer-additional-services/groups/{AllegroHttpClient.PathSegment(groupId)}",
             null,
             cancellationToken);
     }
@@ -707,7 +768,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(groupId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<AdditionalServicesGroupRequest, AdditionalServicesGroupResponse>(
-            $"/sale/offer-additional-services/groups/{groupId}",
+            $"/sale/offer-additional-services/groups/{AllegroHttpClient.PathSegment(groupId)}",
             request,
             null,
             cancellationToken);
@@ -751,7 +812,7 @@ public class SaleExtensionsClient
         }
 
         return _httpClient.GetAsync<AdditionalServiceGroupTranslationResponse>(
-            $"/sale/offer-additional-services/groups/{groupId}/translations",
+            $"/sale/offer-additional-services/groups/{AllegroHttpClient.PathSegment(groupId)}/translations",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -778,7 +839,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(request);
 
         return _httpClient.PatchAsync<AdditionalServicesGroupTranslationRequest, AdditionalServiceGroupTranslationPatchResponse>(
-            $"/sale/offer-additional-services/groups/{groupId}/translations/{language}",
+            $"/sale/offer-additional-services/groups/{AllegroHttpClient.PathSegment(groupId)}/translations/{AllegroHttpClient.PathSegment(language)}",
             request,
             null,
             cancellationToken);
@@ -802,7 +863,7 @@ public class SaleExtensionsClient
         ArgumentNullException.ThrowIfNull(language);
 
         await _httpClient.DeleteAsync(
-            $"/sale/offer-additional-services/groups/{groupId}/translations/{language}",
+            $"/sale/offer-additional-services/groups/{AllegroHttpClient.PathSegment(groupId)}/translations/{AllegroHttpClient.PathSegment(language)}",
             null,
             cancellationToken);
     }

@@ -133,6 +133,10 @@ public record BuyerDto
 /// </summary>
 public record ReturnItemDto
 {
+    public Common.Money? Price { get; init; }
+    public string? Url { get; init; }
+    public List<string>? SerialNumbers { get; init; }
+
     /// <summary>
     /// Offer identifier for the item.
     /// </summary>
@@ -171,6 +175,8 @@ public record ReturnItemDto
 /// </summary>
 public record ReturnParcelDto
 {
+    public DateTimeOffset? CreatedAt { get; init; }
+
     /// <summary>
     /// Waybill number.
     /// </summary>

@@ -14,10 +14,15 @@ public record PostPurchaseIssueListResponse
     public List<PostPurchaseIssue>? Issues { get; init; }
 
     /// <summary>
-    /// Total count of issues.
+    /// Number of issues returned on this page.
     /// </summary>
     [JsonPropertyName("count")]
-    public int? Count { get; init; }
+    public int? Count
+    {
+        get => _count ?? Issues?.Count;
+        init => _count = value;
+    }
+    private readonly int? _count;
 }
 
 /// <summary>
@@ -394,11 +399,18 @@ public record IssueAttachment
 /// </summary>
 public record IssueChatResponse
 {
-    /// <summary>
-    /// List of messages and events.
-    /// </summary>
+    /// <summary>Chat messages returned by GET /sale/issues/{issueId}/chat.</summary>
+    [JsonPropertyName("chat")]
+    public List<IssueMessage>? Chat { get; init; }
+
+    /// <summary>Legacy event view of the messages.</summary>
     [JsonPropertyName("events")]
-    public List<IssueChatEvent>? Events { get; init; }
+    public List<IssueChatEvent>? Events
+    {
+        get => _events ?? Chat?.ConvertAll(message => new IssueChatEvent { Type = "MESSAGE", Message = message });
+        init => _events = value;
+    }
+    private readonly List<IssueChatEvent>? _events;
 }
 
 /// <summary>
@@ -486,9 +498,13 @@ public record IssueAttachmentDeclaration
     public string? FileName { get; init; }
 
     /// <summary>
-    /// MIME type (e.g., image/jpeg, application/pdf).
+    /// File size in bytes, required by Allegro.
     /// </summary>
-    [JsonPropertyName("mimeType")]
+    [JsonPropertyName("size")]
+    public int Size { get; init; }
+
+    /// <summary>For local use only. Specify the MIME type on the binary upload.</summary>
+    [JsonIgnore]
     public string? MimeType { get; init; }
 }
 
@@ -497,6 +513,10 @@ public record IssueAttachmentDeclaration
 /// </summary>
 public record IssueAttachmentId
 {
+    /// <summary>One-time upload URL returned in the declaration's Location header.</summary>
+    [JsonIgnore]
+    public string? UploadUrl { get; init; }
+
     /// <summary>
     /// Attachment identifier.
     /// </summary>

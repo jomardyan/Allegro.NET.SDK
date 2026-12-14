@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace AllegroApi.Models.Common;
@@ -13,5 +14,7 @@ public class Money
     [JsonPropertyName("currency")]
     public string Currency { get; set; } = "PLN";
 
-    public decimal AmountValue => decimal.TryParse(Amount, out var value) ? value : 0;
+    [JsonIgnore]
+    public decimal AmountValue => decimal.TryParse(Amount, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+        CultureInfo.InvariantCulture, out var value) ? value : 0;
 }

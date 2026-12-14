@@ -90,7 +90,7 @@ public class ResponsibleProducersClient
         ArgumentNullException.ThrowIfNull(request);
 
         return _httpClient.PutAsync<UpdateResponsibleProducerRequest, ResponsibleProducerResponse>(
-            $"/sale/responsible-producers/{id}",
+            $"/sale/responsible-producers/{AllegroHttpClient.PathSegment(id)}",
             request,
             null,
             cancellationToken);
@@ -111,7 +111,7 @@ public class ResponsibleProducersClient
         ArgumentNullException.ThrowIfNull(id);
 
         return _httpClient.DeleteAsync(
-            $"/sale/responsible-producers/{id}",
+            $"/sale/responsible-producers/{AllegroHttpClient.PathSegment(id)}",
             null,
             cancellationToken);
     }
@@ -131,7 +131,7 @@ public class ResponsibleProducersClient
         ArgumentNullException.ThrowIfNull(id);
 
         return _httpClient.GetAsync<ResponsibleProducerResponse>(
-            $"/sale/responsible-producers/{id}",
+            $"/sale/responsible-producers/{AllegroHttpClient.PathSegment(id)}",
             null,
             cancellationToken);
     }

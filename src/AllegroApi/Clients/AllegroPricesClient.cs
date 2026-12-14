@@ -35,7 +35,7 @@ public class AllegroPricesClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<AllegroPricesOfferConsentResponse>(
-            $"/sale/allegro-prices-offer-consents/{offerId}",
+            $"/sale/allegro-prices-offer-consents/{AllegroHttpClient.PathSegment(offerId)}",
             null,
             cancellationToken);
     }
@@ -56,7 +56,7 @@ public class AllegroPricesClient
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<AllegroPricesOfferConsentRequest, AllegroPricesOfferConsentResponse>(
-            $"/sale/allegro-prices-offer-consents/{offerId}",
+            $"/sale/allegro-prices-offer-consents/{AllegroHttpClient.PathSegment(offerId)}",
             request,
             null,
             cancellationToken);
@@ -121,25 +121,24 @@ public class AllegroPricesClient
     /// <param name="marketplaceId">Optional marketplace filter (e.g., "allegro-pl").</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of discount campaigns.</returns>
-    public System.Threading.Tasks.Task<AlleDiscountCampaigns> GetCampaignsAsync(
+    public async System.Threading.Tasks.Task<AlleDiscountCampaigns> GetCampaignsAsync(
         string? marketplaceId = null,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = marketplaceId != null
-            ? new Dictionary<string, string> { ["marketplaceId"] = marketplaceId }
-            : null;
-
-        return _httpClient.GetAsync<AlleDiscountCampaigns>(
-            "/sale/alle-discount/campaigns",
-            queryParams,
-            cancellationToken);
+        // The API only accepts a campaignId filter. Apply the SDK's marketplace filter locally.
+        var result = await _httpClient.GetAsync<AlleDiscountCampaigns>(
+            "/sale/alle-discount/campaigns", null, cancellationToken).ConfigureAwait(false);
+        return marketplaceId is null ? result : result with
+        {
+            Campaigns = result.Campaigns.Where(c => c.MarketplaceId == marketplaceId).ToList()
+        };
     }
 
     /// <summary>
     /// Gets the list of offers eligible for a specific campaign.
     /// </summary>
     /// <param name="campaignId">Campaign identifier.</param>
-    /// <param name="limit">Maximum number of results (1-1000).</param>
+    /// <param name="limit">Maximum number of results (1-200).</param>
     /// <param name="offset">Offset for pagination.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of eligible offer identifiers.</returns>
@@ -149,14 +148,16 @@ public class AllegroPricesClient
         int? offset = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(campaignId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(campaignId);
+        if (limit is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (offset is < 0) throw new ArgumentOutOfRangeException(nameof(offset));
 
         var queryParams = new Dictionary<string, string>();
         if (limit.HasValue) queryParams["limit"] = limit.Value.ToString();
         if (offset.HasValue) queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<AlleDiscountEligibleOffers>(
-            $"/sale/alle-discount/{campaignId}/eligible-offers",
+            $"/sale/alle-discount/{AllegroHttpClient.PathSegment(campaignId)}/eligible-offers",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -165,7 +166,7 @@ public class AllegroPricesClient
     /// Gets the list of offers already submitted to a specific campaign.
     /// </summary>
     /// <param name="campaignId">Campaign identifier.</param>
-    /// <param name="limit">Maximum number of results (1-1000).</param>
+    /// <param name="limit">Maximum number of results (1-200).</param>
     /// <param name="offset">Offset for pagination.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of submitted offer identifiers.</returns>
@@ -175,14 +176,16 @@ public class AllegroPricesClient
         int? offset = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(campaignId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(campaignId);
+        if (limit is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (offset is < 0) throw new ArgumentOutOfRangeException(nameof(offset));
 
         var queryParams = new Dictionary<string, string>();
         if (limit.HasValue) queryParams["limit"] = limit.Value.ToString();
         if (offset.HasValue) queryParams["offset"] = offset.Value.ToString();
 
         return _httpClient.GetAsync<AlleDiscountSubmittedOffers>(
-            $"/sale/alle-discount/{campaignId}/submitted-offers",
+            $"/sale/alle-discount/{AllegroHttpClient.PathSegment(campaignId)}/submitted-offers",
             queryParams.Count > 0 ? queryParams : null,
             cancellationToken);
     }
@@ -190,7 +193,7 @@ public class AllegroPricesClient
     /// <summary>
     /// Submits offers to an Alle Discount campaign. Creates an asynchronous command.
     /// </summary>
-    /// <param name="request">Submit request with campaign ID and offer IDs.</param>
+    /// <param name="request">Campaign ID, one offer ID, and the proposed price.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Command response with command ID for status tracking.</returns>
     public System.Threading.Tasks.Task<AlleDiscountCommandResponse> SubmitOffersAsync(
@@ -198,9 +201,22 @@ public class AllegroPricesClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PutAsync<AlleDiscountSubmitOffersRequest, AlleDiscountCommandResponse>(
+        if (request.OfferIds is not { Count: 1 } || string.IsNullOrWhiteSpace(request.OfferIds[0]))
+            throw new ArgumentException("Each Alle Discount command requires exactly one offer ID.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.CampaignId))
+            throw new ArgumentException("A campaign ID is required.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.ProposedPrice?.Amount) || string.IsNullOrWhiteSpace(request.ProposedPrice.Currency))
+            throw new ArgumentException("A proposed price with an amount and currency is required.", nameof(request));
+
+        var input = new AlleDiscountCommandInput
+        {
+            Offer = new AlleDiscountReference(request.OfferIds[0]),
+            Campaign = new AlleDiscountReference(request.CampaignId),
+            ProposedPrice = request.ProposedPrice
+        };
+        return _httpClient.PostAsync<object, AlleDiscountCommandResponse>(
             "/sale/alle-discount/submit-offer-commands",
-            request,
+            new { request.CommandId, input },
             null,
             cancellationToken);
     }
@@ -210,14 +226,14 @@ public class AllegroPricesClient
     /// </summary>
     /// <param name="commandId">Command identifier returned from SubmitOffersAsync.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Command status (RUNNING, SUCCESS, FAILED).</returns>
+    /// <returns>Command status (NEW, IN_PROGRESS, SUCCESSFUL, FAILED).</returns>
     public System.Threading.Tasks.Task<AlleDiscountCommandResponse> GetSubmitCommandStatusAsync(
         string commandId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<AlleDiscountCommandResponse>(
-            $"/sale/alle-discount/submit-offer-commands/{commandId}",
+            $"/sale/alle-discount/submit-offer-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -225,7 +241,7 @@ public class AllegroPricesClient
     /// <summary>
     /// Withdraws offers from an Alle Discount campaign. Creates an asynchronous command.
     /// </summary>
-    /// <param name="request">Withdraw request with campaign ID and offer IDs.</param>
+    /// <param name="request">Participation ID from the submitted offers or completed submission command.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Command response with command ID for status tracking.</returns>
     public System.Threading.Tasks.Task<AlleDiscountCommandResponse> WithdrawOffersAsync(
@@ -233,9 +249,12 @@ public class AllegroPricesClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PutAsync<AlleDiscountWithdrawOffersRequest, AlleDiscountCommandResponse>(
+        if (string.IsNullOrWhiteSpace(request.ParticipationId))
+            throw new ArgumentException("An Alle Discount participation ID is required to withdraw an offer.", nameof(request));
+
+        return _httpClient.PostAsync<object, AlleDiscountCommandResponse>(
             "/sale/alle-discount/withdraw-offer-commands",
-            request,
+            new { request.CommandId, input = new { request.ParticipationId } },
             null,
             cancellationToken);
     }
@@ -245,14 +264,14 @@ public class AllegroPricesClient
     /// </summary>
     /// <param name="commandId">Command identifier returned from WithdrawOffersAsync.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Command status (RUNNING, SUCCESS, FAILED).</returns>
+    /// <returns>Command status (NEW, IN_PROGRESS, SUCCESSFUL, FAILED).</returns>
     public System.Threading.Tasks.Task<AlleDiscountCommandResponse> GetWithdrawCommandStatusAsync(
         string commandId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<AlleDiscountCommandResponse>(
-            $"/sale/alle-discount/withdraw-offer-commands/{commandId}",
+            $"/sale/alle-discount/withdraw-offer-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -345,7 +364,7 @@ public class AllegroPricesClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<SubsidyExcludeOffersCommandPreview>(
-            $"/sale/allegro-prices/offers/exclusion-commands/{commandId}",
+            $"/sale/allegro-prices/offers/exclusion-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }
@@ -380,7 +399,7 @@ public class AllegroPricesClient
     {
         ArgumentNullException.ThrowIfNull(commandId);
         return _httpClient.GetAsync<SubsidySubmitOffersCommandPreview>(
-            $"/sale/allegro-prices/offers/submit-offer-commands/{commandId}",
+            $"/sale/allegro-prices/offers/submit-offer-commands/{AllegroHttpClient.PathSegment(commandId)}",
             null,
             cancellationToken);
     }

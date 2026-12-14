@@ -91,7 +91,7 @@ public class ResponsiblePersonsClient
         ArgumentNullException.ThrowIfNull(request);
 
         return _httpClient.PutAsync<UpdateResponsiblePersonRequest, ResponsiblePersonResponse>(
-            $"/sale/responsible-persons/{id}",
+            $"/sale/responsible-persons/{AllegroHttpClient.PathSegment(id)}",
             request,
             null,
             cancellationToken);
@@ -105,6 +105,7 @@ public class ResponsiblePersonsClient
     /// <returns>Task representing the operation.</returns>
     /// <exception cref="ArgumentNullException">Id is null.</exception>
     /// <exception cref="AllegroNotFoundException">Responsible person not found.</exception>
+    [Obsolete("Allegro does not document a DELETE operation for this resource.")]
     public System.Threading.Tasks.Task DeleteResponsiblePersonAsync(
         string id,
         CancellationToken cancellationToken = default)
@@ -112,7 +113,7 @@ public class ResponsiblePersonsClient
         ArgumentNullException.ThrowIfNull(id);
 
         return _httpClient.DeleteAsync(
-            $"/sale/responsible-persons/{id}",
+            $"/sale/responsible-persons/{AllegroHttpClient.PathSegment(id)}",
             null,
             cancellationToken);
     }
@@ -132,7 +133,7 @@ public class ResponsiblePersonsClient
         ArgumentNullException.ThrowIfNull(id);
 
         return _httpClient.GetAsync<ResponsiblePersonResponse>(
-            $"/sale/responsible-persons/{id}",
+            $"/sale/responsible-persons/{AllegroHttpClient.PathSegment(id)}",
             null,
             cancellationToken);
     }

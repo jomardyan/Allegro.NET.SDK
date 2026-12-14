@@ -20,14 +20,33 @@ public class PointsOfServiceClient
     }
 
     /// <summary>
-    /// Gets a list of seller's points of service.
+    /// Looks up the current seller via /me and lists their points of service.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of points of service.</returns>
-    public System.Threading.Tasks.Task<PointsOfServiceList> GetPointsOfServiceAsync(
+    public async Task<PointsOfServiceList> GetPointsOfServiceAsync(
         CancellationToken cancellationToken = default)
     {
-        return _httpClient.GetAsync<PointsOfServiceList>("/points-of-service", null, cancellationToken);
+        var account = await _httpClient.GetAsync<Models.Account.AccountInfoResponse>("/me", null, cancellationToken)
+            .ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(account?.Id))
+            throw new InvalidOperationException("Allegro did not return a seller ID for the current account.");
+        return await GetPointsOfServiceAsync(account.Id, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Lists a seller's points of service without a separate account lookup.</summary>
+    /// <param name="sellerId">Required seller.id query parameter.</param>
+    /// <param name="countryCode">Optional two-letter country code.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<PointsOfServiceList> GetPointsOfServiceAsync(
+        string sellerId, string? countryCode = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sellerId);
+        var query = new Dictionary<string, string> { ["seller.id"] = sellerId };
+        if (!string.IsNullOrWhiteSpace(countryCode))
+            query["countryCode"] = countryCode;
+
+        return _httpClient.GetAsync<PointsOfServiceList>("/points-of-service", query, cancellationToken);
     }
 
     /// <summary>
@@ -41,7 +60,7 @@ public class PointsOfServiceClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(posId);
-        return _httpClient.GetAsync<PointOfService>($"/points-of-service/{posId}", null, cancellationToken);
+        return _httpClient.GetAsync<PointOfService>($"/points-of-service/{AllegroHttpClient.PathSegment(posId)}", null, cancellationToken);
     }
 
     /// <summary>
@@ -79,8 +98,8 @@ public class PointsOfServiceClient
         ArgumentNullException.ThrowIfNull(posId);
         ArgumentNullException.ThrowIfNull(pointOfService);
         return _httpClient.PutAsync<PointOfService, PointOfService>(
-            $"/points-of-service/{posId}",
-            pointOfService,
+            $"/points-of-service/{AllegroHttpClient.PathSegment(posId)}",
+            pointOfService with { Id = posId },
             null,
             cancellationToken);
     }
@@ -95,6 +114,6 @@ public class PointsOfServiceClient
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(posId);
-        return _httpClient.DeleteAsync($"/points-of-service/{posId}", null, cancellationToken);
+        return _httpClient.DeleteAsync($"/points-of-service/{AllegroHttpClient.PathSegment(posId)}", null, cancellationToken);
     }
 }

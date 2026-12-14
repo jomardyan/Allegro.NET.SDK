@@ -5,8 +5,8 @@ namespace AllegroApi.Clients;
 
 /// <summary>
 /// Provides methods for searching and browsing public Allegro offers.
-/// Rate limited to 270 requests per second.
-/// Requires verified application access.
+/// Legacy /offers/listing methods require verified application access and are absent from
+/// the current public specification. Check availability for your application before use.
 /// </summary>
 public class ListingClient
 {
@@ -48,17 +48,17 @@ public class ListingClient
                 nameof(searchParams));
         }
 
-        var queryParams = new Dictionary<string, string>();
+        var queryParams = new List<KeyValuePair<string, string>>();
 
         // Add basic search parameters
         if (!string.IsNullOrWhiteSpace(searchParams.CategoryId))
         {
-            queryParams["category.id"] = searchParams.CategoryId;
+            queryParams.Add(new("category.id", searchParams.CategoryId));
         }
 
         if (!string.IsNullOrWhiteSpace(searchParams.Phrase))
         {
-            queryParams["phrase"] = searchParams.Phrase;
+            queryParams.Add(new("phrase", searchParams.Phrase));
         }
 
         // Add seller filters
@@ -66,7 +66,7 @@ public class ListingClient
         {
             foreach (var sellerId in searchParams.SellerIds)
             {
-                queryParams["seller.id"] = sellerId;
+                queryParams.Add(new("seller.id", sellerId));
             }
         }
 
@@ -74,54 +74,54 @@ public class ListingClient
         {
             foreach (var login in searchParams.SellerLogins)
             {
-                queryParams["seller.login"] = login;
+                queryParams.Add(new("seller.login", login));
             }
         }
 
         // Add optional parameters
         if (!string.IsNullOrWhiteSpace(searchParams.MarketplaceId))
         {
-            queryParams["marketplaceId"] = searchParams.MarketplaceId;
+            queryParams.Add(new("marketplaceId", searchParams.MarketplaceId));
         }
 
         if (!string.IsNullOrWhiteSpace(searchParams.ShippingCountry))
         {
-            queryParams["shipping.country"] = searchParams.ShippingCountry;
+            queryParams.Add(new("shipping.country", searchParams.ShippingCountry));
         }
 
         if (!string.IsNullOrWhiteSpace(searchParams.Currency))
         {
-            queryParams["currency"] = searchParams.Currency;
+            queryParams.Add(new("currency", searchParams.Currency));
         }
 
         if (!string.IsNullOrWhiteSpace(searchParams.SearchMode))
         {
-            queryParams["searchMode"] = searchParams.SearchMode;
+            queryParams.Add(new("searchMode", searchParams.SearchMode));
         }
 
         if (searchParams.Offset.HasValue)
         {
-            queryParams["offset"] = searchParams.Offset.Value.ToString();
+            queryParams.Add(new("offset", searchParams.Offset.Value.ToString()));
         }
 
         if (searchParams.Limit.HasValue)
         {
-            queryParams["limit"] = searchParams.Limit.Value.ToString();
+            queryParams.Add(new("limit", searchParams.Limit.Value.ToString()));
         }
 
         if (!string.IsNullOrWhiteSpace(searchParams.Sort))
         {
-            queryParams["sort"] = searchParams.Sort;
+            queryParams.Add(new("sort", searchParams.Sort));
         }
 
         if (!string.IsNullOrWhiteSpace(searchParams.Include))
         {
-            queryParams["include"] = searchParams.Include;
+            queryParams.Add(new("include", searchParams.Include));
         }
 
         if (searchParams.Fallback.HasValue)
         {
-            queryParams["fallback"] = searchParams.Fallback.Value.ToString().ToLowerInvariant();
+            queryParams.Add(new("fallback", searchParams.Fallback.Value.ToString().ToLowerInvariant()));
         }
 
         // Add dynamic filters
@@ -129,14 +129,12 @@ public class ListingClient
         {
             foreach (var filter in searchParams.DynamicFilters)
             {
-                queryParams[filter.Key] = filter.Value;
+                queryParams.Add(new(filter.Key, filter.Value));
             }
         }
 
-        return _httpClient.GetAsync<ListingResponse>(
-            "/offers/listing",
-            queryParams,
-            cancellationToken);
+        return _httpClient.SendJsonAsync<ListingResponse>(
+            HttpMethod.Get, "/offers/listing", cancellationToken, queryParams);
     }
 
     /// <summary>

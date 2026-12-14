@@ -7,8 +7,14 @@ namespace AllegroApi.Models.BatchOperations;
 /// </summary>
 public record OfferChangeCommand
 {
+    /// <summary>The change to apply to every selected offer.</summary>
+    public object? Modification { get; init; }
+
+    /// <summary>Selects offers for the modification.</summary>
+    public List<Offers.OfferCriterion>? OfferCriteria { get; init; }
+
     /// <summary>
-    /// List of offers to modify with their new values.
+    /// Legacy per-offer payload. Use Modification and OfferCriteria for batch changes.
     /// </summary>
     [JsonPropertyName("offers")]
     public List<OfferModificationDto>? Offers { get; init; }
@@ -73,6 +79,12 @@ public record StockDto
 /// </summary>
 public record OfferPriceChangeCommand
 {
+    /// <summary>The change to apply to every selected offer.</summary>
+    public OfferPriceModification? Modification { get; init; }
+
+    /// <summary>Selects offers for the modification.</summary>
+    public List<Offers.OfferCriterion>? OfferCriteria { get; init; }
+
     /// <summary>
     /// List of offers with new prices.
     /// </summary>
@@ -107,6 +119,7 @@ public record PriceDto
     /// Price amount.
     /// </summary>
     [JsonPropertyName("amount")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
     public decimal? Amount { get; init; }
 
     /// <summary>
@@ -121,6 +134,12 @@ public record PriceDto
 /// </summary>
 public record OfferQuantityChangeCommand
 {
+    /// <summary>The change to apply to every selected offer.</summary>
+    public OfferQuantityModification? Modification { get; init; }
+
+    /// <summary>Selects offers for the modification.</summary>
+    public List<Offers.OfferCriterion>? OfferCriteria { get; init; }
+
     /// <summary>
     /// List of offers with new quantities.
     /// </summary>
@@ -205,6 +224,10 @@ public record PriceAutomationDto
 /// </summary>
 public record GeneralReport
 {
+    public DateTimeOffset? CreatedAt { get; init; }
+    public DateTimeOffset? CompletedAt { get; init; }
+    public OfferBulkTaskCount? TaskCount { get; init; }
+
     /// <summary>
     /// Command identifier.
     /// </summary>
@@ -221,19 +244,34 @@ public record GeneralReport
     /// Total number of offers in the command.
     /// </summary>
     [JsonPropertyName("total")]
-    public int? Total { get; init; }
+    public int? Total
+    {
+        get => TaskCount?.Total ?? _total;
+        init => _total = value;
+    }
+    private readonly int? _total;
 
     /// <summary>
     /// Number of successfully processed offers.
     /// </summary>
     [JsonPropertyName("success")]
-    public int? Success { get; init; }
+    public int? Success
+    {
+        get => TaskCount?.Success ?? _success;
+        init => _success = value;
+    }
+    private readonly int? _success;
 
     /// <summary>
     /// Number of failed offers.
     /// </summary>
     [JsonPropertyName("failed")]
-    public int? Failed { get; init; }
+    public int? Failed
+    {
+        get => TaskCount?.Failed ?? _failed;
+        init => _failed = value;
+    }
+    private readonly int? _failed;
 
     /// <summary>
     /// Number of offers currently being processed.
@@ -269,7 +307,16 @@ public record TaskStatusDto
     /// Offer identifier.
     /// </summary>
     [JsonPropertyName("offerId")]
-    public string? OfferId { get; init; }
+    public string? OfferId
+    {
+        get => Offer?.Id ?? _offerId;
+        init => _offerId = value;
+    }
+    private readonly string? _offerId;
+
+    public Offers.OfferIdReference? Offer { get; init; }
+    public string? Field { get; init; }
+    public List<Common.Error>? Errors { get; init; }
 
     /// <summary>
     /// Task status (e.g., "SUCCESS", "FAIL").
@@ -289,3 +336,10 @@ public record TaskStatusDto
     [JsonPropertyName("code")]
     public string? Code { get; init; }
 }
+
+/// <summary>Fixed, relative or percentage price change on a marketplace.</summary>
+public record OfferPriceModification(string Type, PriceDto? Price = null, PriceDto? Value = null,
+    string? Percentage = null, string? MarketplaceId = null);
+
+/// <summary>Set stock (FIXED) or apply a relative adjustment (GAIN).</summary>
+public record OfferQuantityModification(string ChangeType, int Value);

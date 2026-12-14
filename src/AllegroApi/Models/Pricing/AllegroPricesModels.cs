@@ -115,6 +115,12 @@ public record AllegroPricesAccountConsentRequest
 /// </summary>
 public record AlleDiscountCampaign
 {
+    public string? Type { get; init; }
+    public AlleDiscountWindow? Visibility { get; init; }
+    public AlleDiscountWindow? Application { get; init; }
+    public AlleDiscountWindow? Publication { get; init; }
+    public SubsidyMarketplace? Marketplace { get; init; }
+
     /// <summary>
     /// Campaign identifier.
     /// </summary>
@@ -154,9 +160,15 @@ public record AlleDiscountCampaign
     /// <summary>
     /// Marketplace identifier.
     /// </summary>
-    [JsonPropertyName("marketplaceId")]
-    public string? MarketplaceId { get; init; }
+    [JsonIgnore]
+    public string? MarketplaceId
+    {
+        get => Marketplace?.Id;
+        init => Marketplace = value is null ? null : new SubsidyMarketplace { Id = value };
+    }
 }
+
+public record AlleDiscountWindow(string Type, DateTimeOffset? From, DateTimeOffset? To);
 
 /// <summary>
 /// List of Alle Discount campaigns.
@@ -166,7 +178,7 @@ public record AlleDiscountCampaigns
     /// <summary>
     /// List of campaigns.
     /// </summary>
-    [JsonPropertyName("campaigns")]
+    [JsonPropertyName("alleDiscountCampaigns")]
     public List<AlleDiscountCampaign> Campaigns { get; init; } = new();
 }
 
@@ -175,6 +187,12 @@ public record AlleDiscountCampaigns
 /// </summary>
 public record AlleDiscountSubmitOffersRequest
 {
+    /// <summary>Optional UUID for tracking this submission.</summary>
+    public string? CommandId { get; init; }
+
+    /// <summary>Required price the seller agrees to charge for this offer.</summary>
+    public SubsidyMoney? ProposedPrice { get; init; }
+
     /// <summary>
     /// Campaign identifier.
     /// </summary>
@@ -182,7 +200,7 @@ public record AlleDiscountSubmitOffersRequest
     public string CampaignId { get; init; } = string.Empty;
 
     /// <summary>
-    /// List of offer identifiers to submit.
+    /// Exactly one offer identifier per submission.
     /// </summary>
     [JsonPropertyName("offerIds")]
     public List<string> OfferIds { get; init; } = new();
@@ -193,14 +211,20 @@ public record AlleDiscountSubmitOffersRequest
 /// </summary>
 public record AlleDiscountWithdrawOffersRequest
 {
+    /// <summary>Optional UUID for tracking this withdrawal.</summary>
+    public string? CommandId { get; init; }
+
+    /// <summary>Required participation ID returned by the submitted offers endpoint.</summary>
+    public string? ParticipationId { get; init; }
+
     /// <summary>
-    /// Campaign identifier.
+    /// Legacy field. Withdrawal uses ParticipationId.
     /// </summary>
     [JsonPropertyName("campaignId")]
     public string CampaignId { get; init; } = string.Empty;
 
     /// <summary>
-    /// List of offer identifiers to withdraw.
+    /// Legacy field. Withdrawal uses ParticipationId.
     /// </summary>
     [JsonPropertyName("offerIds")]
     public List<string> OfferIds { get; init; } = new();
@@ -217,11 +241,16 @@ public record AlleDiscountCommandResponse
     [JsonPropertyName("id")]
     public string Id { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Command status (RUNNING, SUCCESS, FAILED).
-    /// </summary>
-    [JsonPropertyName("status")]
-    public string Status { get; init; } = string.Empty;
+    public AlleDiscountCommandInput? Input { get; init; }
+    public AlleDiscountCommandOutput? Output { get; init; }
+
+    /// <summary>Command status (NEW, IN_PROGRESS, SUCCESSFUL, FAILED).</summary>
+    [JsonIgnore]
+    public string Status
+    {
+        get => Output?.Status ?? string.Empty;
+        init => Output = (Output ?? new AlleDiscountCommandOutput()) with { Status = value };
+    }
 }
 
 /// <summary>
@@ -229,14 +258,19 @@ public record AlleDiscountCommandResponse
 /// </summary>
 public record AlleDiscountEligibleOffers
 {
-    /// <summary>
-    /// List of offer identifiers.
-    /// </summary>
-    [JsonPropertyName("offers")]
-    public List<string> Offers { get; init; } = new();
+    public List<AlleDiscountEligibleOffer> EligibleOffers { get; init; } = new();
+    public int TotalCount { get; init; }
+
+    /// <summary>Offer IDs on this page.</summary>
+    [JsonIgnore]
+    public List<string> Offers
+    {
+        get => EligibleOffers.Select(item => item.Id).ToList();
+        init => EligibleOffers = value.Select(id => new AlleDiscountEligibleOffer(id)).ToList();
+    }
 
     /// <summary>
-    /// Total count of eligible offers.
+    /// Number of eligible offers on this page.
     /// </summary>
     [JsonPropertyName("count")]
     public int Count { get; init; }
@@ -247,15 +281,77 @@ public record AlleDiscountEligibleOffers
 /// </summary>
 public record AlleDiscountSubmittedOffers
 {
-    /// <summary>
-    /// List of offer identifiers.
-    /// </summary>
-    [JsonPropertyName("offers")]
-    public List<string> Offers { get; init; } = new();
+    public List<AlleDiscountSubmittedOffer> SubmittedOffers { get; init; } = new();
+    public int TotalCount { get; init; }
+
+    /// <summary>Offer IDs on this page.</summary>
+    [JsonIgnore]
+    public List<string> Offers
+    {
+        get => SubmittedOffers.Select(item => item.Offer.Id).ToList();
+        init => SubmittedOffers = value.Select(id => new AlleDiscountSubmittedOffer(new AlleDiscountReference(id))).ToList();
+    }
 
     /// <summary>
-    /// Total count of submitted offers.
+    /// Number of submitted offers on this page.
     /// </summary>
     [JsonPropertyName("count")]
     public int Count { get; init; }
 }
+
+public record AlleDiscountReference([property: JsonPropertyName("id")] string Id);
+public record AlleDiscountParticipation(string ParticipationId);
+
+public record AlleDiscountCommandInput
+{
+    [JsonPropertyName("offer")]
+    public AlleDiscountReference? Offer { get; init; }
+
+    [JsonPropertyName("campaign")]
+    public AlleDiscountReference? Campaign { get; init; }
+
+    [JsonPropertyName("proposedPrice")]
+    public SubsidyMoney? ProposedPrice { get; init; }
+
+    [JsonPropertyName("participationId")]
+    public string? ParticipationId { get; init; }
+}
+
+public record AlleDiscountCommandOutput
+{
+    public string? Status { get; init; }
+    public DateTimeOffset? CreatedAt { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
+    public AlleDiscountParticipation? NewOfferParticipation { get; init; }
+    public AlleDiscountParticipation? WithdrawnOfferParticipation { get; init; }
+    public List<Common.Error>? Errors { get; init; }
+}
+
+public record AlleDiscountEligibleOffer(string Id)
+{
+    public AlleDiscountReference? Product { get; init; }
+    public SubsidyMoney? BasePrice { get; init; }
+    public AlleDiscountEligibility? AlleDiscount { get; init; }
+}
+
+public record AlleDiscountEligibility(
+    AlleDiscountConditions? CampaignConditions,
+    SubsidyMoney? RequiredMerchantPrice,
+    AlleDiscountMinimumDiscount? MinimumGuaranteedDiscount);
+
+public record AlleDiscountMinimumDiscount(string Percentage);
+public record AlleDiscountConditions(bool MeetsConditions, List<Common.Error>? Violations);
+
+public record AlleDiscountSubmittedOffer(AlleDiscountReference Offer)
+{
+    public string? ParticipationId { get; init; }
+    public AlleDiscountReference? Campaign { get; init; }
+    public AlleDiscountPrices? Prices { get; init; }
+    public AlleDiscountProcess? Process { get; init; }
+    public int? PurchaseLimit { get; init; }
+}
+
+public record AlleDiscountPrices(
+    SubsidyMoney? ProposedPrice, SubsidyMoney? MinimalPriceReduction, SubsidyMoney? MaximumSellingPrice);
+
+public record AlleDiscountProcess(string Status, List<Common.Error>? Errors);

@@ -34,8 +34,18 @@ public record PublicTableDto
     /// <summary>
     /// Template identifier.
     /// </summary>
-    [JsonPropertyName("templateId")]
-    public string? TemplateId { get; init; }
+    [JsonIgnore]
+    public string? TemplateId
+    {
+        get => Template?.Id;
+        init => Template = value == null ? null : new SizeTableTemplate(value);
+    }
+
+    [JsonPropertyName("template")]
+    public SizeTableTemplate? Template { get; init; }
+
+    [JsonPropertyName("headers")]
+    public List<SizeTableHeader>? Headers { get; init; }
 
     /// <summary>
     /// Category identifier.
@@ -43,12 +53,25 @@ public record PublicTableDto
     [JsonPropertyName("categoryId")]
     public string? CategoryId { get; init; }
 
-    /// <summary>
-    /// Table rows.
-    /// </summary>
-    [JsonPropertyName("rows")]
-    public List<SizeTableRow>? Rows { get; init; }
+    /// <summary>Snapshot in the legacy row format. Use Values for in-place changes.</summary>
+    [JsonIgnore]
+    public List<SizeTableRow>? Rows
+    {
+        get => Values?.Select(row => new SizeTableRow
+        {
+            Cells = row.Cells.Select(cell => new SizeTableCell { Value = cell }).ToList()
+        }).ToList();
+        init => Values = value?.Select(row => new SizeTableCells
+        {
+            Cells = row.Cells?.Select(cell => cell.Value ?? string.Empty).ToList() ?? []
+        }).ToList();
+    }
+
+    [JsonPropertyName("values")]
+    public List<SizeTableCells>? Values { get; init; }
 }
+
+public record SizeTableTemplate([property: JsonPropertyName("id")] string Id);
 
 /// <summary>
 /// Size table row.
@@ -100,14 +123,35 @@ public record SizeTablePutRequest
     /// <summary>
     /// Template identifier.
     /// </summary>
-    [JsonPropertyName("templateId")]
-    public string? TemplateId { get; init; }
+    [JsonIgnore]
+    public string? TemplateId
+    {
+        get => Template?.Id;
+        init => Template = value == null ? null : new SizeTableTemplate(value);
+    }
 
-    /// <summary>
-    /// Table rows.
-    /// </summary>
-    [JsonPropertyName("rows")]
-    public List<SizeTableRow>? Rows { get; init; }
+    [JsonPropertyName("template")]
+    public SizeTableTemplate? Template { get; init; }
+
+    [JsonPropertyName("headers")]
+    public List<SizeTableHeader>? Headers { get; init; }
+
+    /// <summary>Snapshot in the legacy row format. Use Values for in-place changes.</summary>
+    [JsonIgnore]
+    public List<SizeTableRow>? Rows
+    {
+        get => Values?.Select(row => new SizeTableRow
+        {
+            Cells = row.Cells.Select(cell => new SizeTableCell { Value = cell }).ToList()
+        }).ToList();
+        init => Values = value?.Select(row => new SizeTableCells
+        {
+            Cells = row.Cells?.Select(cell => cell.Value ?? string.Empty).ToList() ?? []
+        }).ToList();
+    }
+
+    [JsonPropertyName("values")]
+    public List<SizeTableCells>? Values { get; init; }
 }
 
 /// <summary>

@@ -212,9 +212,7 @@ public class AllegroApiClient : IDisposable
         _loggerFactory = loggerFactory;
 
         HttpClient httpClient;
-        if (string.IsNullOrEmpty(options.AccessToken) &&
-            !string.IsNullOrEmpty(options.ClientId) &&
-            !string.IsNullOrEmpty(options.ClientSecret))
+        if (string.IsNullOrWhiteSpace(options.AccessToken))
         {
             // No pre-acquired token: authenticate via the client-credentials grant and
             // attach/refresh the bearer token through a delegating handler.
@@ -223,14 +221,14 @@ public class AllegroApiClient : IDisposable
             _ownsTokenProvider = true;
             var authHandler = new AllegroAuthenticationHandler(_tokenProvider, options.EnableAutoTokenRefresh)
             {
-                InnerHandler = new HttpClientHandler()
+                InnerHandler = AllegroAuthenticationHandler.CreatePrimaryHandler()
             };
             httpClient = new HttpClient(authHandler);
         }
         else
         {
             // A static AccessToken is configured; AllegroHttpClient attaches it directly.
-            httpClient = new HttpClient();
+            httpClient = new HttpClient(AllegroAuthenticationHandler.CreatePrimaryHandler());
         }
 
         _httpClient = new AllegroHttpClient(
@@ -238,7 +236,7 @@ public class AllegroApiClient : IDisposable
             options,
             loggerFactory?.CreateLogger<AllegroHttpClient>());
 
-        InitializeClients(options);
+        InitializeClients();
     }
 
     /// <summary>
@@ -246,6 +244,8 @@ public class AllegroApiClient : IDisposable
     /// (for example, one supplied by IHttpClientFactory). The HttpClient is not
     /// disposed by this instance, and authentication is expected to be handled by
     /// the HttpClient's message-handler pipeline (see <c>AddAllegroApi</c>).
+    /// When supplying your own primary handler, disable automatic redirects to
+    /// prevent forwarding request bodies to a different origin.
     /// </summary>
     public AllegroApiClient(HttpClient httpClient, AllegroApiOptions options, ILoggerFactory? loggerFactory = null)
     {
@@ -263,10 +263,10 @@ public class AllegroApiClient : IDisposable
             loggerFactory?.CreateLogger<AllegroHttpClient>(),
             disposeHttpClient: false);
 
-        InitializeClients(options);
+        InitializeClients();
     }
 
-    private void InitializeClients(AllegroApiOptions options)
+    private void InitializeClients()
     {
         var loggerFactory = _loggerFactory;
 
@@ -306,11 +306,7 @@ public class AllegroApiClient : IDisposable
         DisputeAttachments = new DisputeAttachmentsClient(_httpClient);
         PriceAutomation = new PriceAutomationClient(_httpClient);
 
-        // Image upload uses a different base URL (upload.allegro.pl)
-        var uploadBaseUrl = options.BaseUrl.Contains("sandbox")
-            ? "https://upload.allegro.pl.allegrosandbox.pl"
-            : "https://upload.allegro.pl";
-        Images = new ImageClient(_httpClient, uploadBaseUrl);
+        Images = new ImageClient(_httpClient, _httpClient.UploadBaseUrl);
     }
 
     /// <summary>

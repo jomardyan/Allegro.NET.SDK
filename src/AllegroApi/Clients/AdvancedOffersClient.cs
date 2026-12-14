@@ -34,7 +34,7 @@ public class AdvancedOffersClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<OfferVariantSet>(
-            $"/sale/offer-variants/{offerId}",
+            $"/sale/offer-variants/{AllegroHttpClient.PathSegment(offerId)}",
             null,
             cancellationToken);
     }
@@ -68,13 +68,14 @@ public class AdvancedOffersClient
     /// <param name="offerId">The offer identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of offer attachments.</returns>
+    [Obsolete("Undocumented operation. Use Offers.GetProductOfferAsync and its Attachments property.")]
     public System.Threading.Tasks.Task<OfferAttachmentsList> GetOfferAttachmentsAsync(
         string offerId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<OfferAttachmentsList>(
-            $"/sale/offers/{offerId}/attachments",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/attachments",
             null,
             cancellationToken);
     }
@@ -86,6 +87,7 @@ public class AdvancedOffersClient
     /// <param name="request">Attachment details.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Created attachment.</returns>
+    [Obsolete("Undocumented operation. Create a standalone attachment, upload it and associate it with the product offer.")]
     public System.Threading.Tasks.Task<OfferAttachment> CreateOfferAttachmentAsync(
         string offerId,
         CreateOfferAttachmentRequest request,
@@ -94,7 +96,7 @@ public class AdvancedOffersClient
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PostAsync<CreateOfferAttachmentRequest, OfferAttachment>(
-            $"/sale/offers/{offerId}/attachments",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/attachments",
             request,
             null,
             cancellationToken);
@@ -107,26 +109,25 @@ public class AdvancedOffersClient
     /// </summary>
     /// <param name="request">Attachment creation request with type and filename.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Created attachment with ID (use for upload in step 2).</returns>
+    /// <returns>Created attachment with a one-time UploadUrl for step 2.</returns>
     /// <exception cref="ArgumentNullException">Thrown when request is null.</exception>
-    public System.Threading.Tasks.Task<OfferAttachmentResponse> CreateStandaloneAttachmentAsync(
+    public async Task<OfferAttachmentResponse> CreateStandaloneAttachmentAsync(
         OfferAttachmentCreateRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _httpClient.PostAsync<OfferAttachmentCreateRequest, OfferAttachmentResponse>(
-            "/sale/offer-attachments",
-            request,
-            null,
-            cancellationToken);
+        using var response = await _httpClient.PostRawAsync(
+            "/sale/offer-attachments", request, null, cancellationToken).ConfigureAwait(false);
+        var attachment = await _httpClient.ReadJsonAsync<OfferAttachmentResponse>(response).ConfigureAwait(false);
+        return attachment with { UploadUrl = response.Headers.Location?.OriginalString };
     }
 
     /// <summary>
     /// Uploads file content for a standalone attachment (step 2 after CreateStandaloneAttachmentAsync).
-    /// Use the attachment ID from step 1. The upload URL is provided in the Location header of the POST response.
+    /// Pass the one-time UploadUrl returned by CreateStandaloneAttachmentAsync.
     /// This method uploads binary file content to the attachment.
     /// </summary>
-    /// <param name="attachmentId">The attachment ID from CreateStandaloneAttachmentAsync.</param>
+    /// <param name="attachmentId">The upload URL or a legacy attachment ID.</param>
     /// <param name="fileContent">Binary file content.</param>
     /// <param name="contentType">Content type (application/pdf, image/jpeg, or image/png).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -142,18 +143,17 @@ public class AdvancedOffersClient
         ArgumentNullException.ThrowIfNull(fileContent);
         ArgumentNullException.ThrowIfNull(contentType);
 
-        // Note: This requires special handling as it uses upload.allegro.pl domain
-        // The actual upload URL should come from the Location header of POST /sale/offer-attachments
-        var content = new ByteArrayContent(fileContent);
-        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        var uploadBase = new Uri(_httpClient.UploadBaseUrl);
+        // Prefer Allegro's one-time Location, including any query string. Retain the ID overload behavior.
+        var target = Uri.TryCreate(attachmentId, UriKind.Absolute, out var url)
+            ? url
+            : new Uri(uploadBase, $"/sale/offer-attachments/{AllegroHttpClient.PathSegment(attachmentId)}");
+        if (target.Scheme != uploadBase.Scheme || target.Authority != uploadBase.Authority || target.UserInfo.Length != 0)
+            throw new ArgumentException("Expected an Allegro attachment upload URL.", nameof(attachmentId));
 
-        var response = await _httpClient.PutAsync<ByteArrayContent, OfferAttachmentResponse>(
-            $"/sale/offer-attachments/{attachmentId}",
-            content,
-            null,
-            cancellationToken);
-
-        return response;
+        using var response = await _httpClient.PutRawAsync(
+            target.AbsoluteUri, fileContent, contentType, cancellationToken).ConfigureAwait(false);
+        return await _httpClient.ReadJsonAsync<OfferAttachmentResponse>(response).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -170,7 +170,7 @@ public class AdvancedOffersClient
     {
         ArgumentNullException.ThrowIfNull(attachmentId);
         return _httpClient.GetAsync<OfferAttachmentResponse>(
-            $"/sale/offer-attachments/{attachmentId}",
+            $"/sale/offer-attachments/{AllegroHttpClient.PathSegment(attachmentId)}",
             null,
             cancellationToken);
     }
@@ -191,7 +191,7 @@ public class AdvancedOffersClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         return _httpClient.GetAsync<SmartOfferConfig>(
-            $"/sale/offers/{offerId}/smart",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/smart",
             null,
             cancellationToken);
     }
@@ -203,6 +203,7 @@ public class AdvancedOffersClient
     /// <param name="config">Smart offer configuration.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Updated smart offer configuration.</returns>
+    [Obsolete("Undocumented operation. Smart! eligibility is read-only. Use GetSmartConfigAsync.")]
     public System.Threading.Tasks.Task<SmartOfferConfig> UpdateSmartConfigAsync(
         string offerId,
         SmartOfferConfig config,
@@ -211,7 +212,7 @@ public class AdvancedOffersClient
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(config);
         return _httpClient.PutAsync<SmartOfferConfig, SmartOfferConfig>(
-            $"/sale/offers/{offerId}/smart",
+            $"/sale/offers/{AllegroHttpClient.PathSegment(offerId)}/smart",
             config,
             null,
             cancellationToken);

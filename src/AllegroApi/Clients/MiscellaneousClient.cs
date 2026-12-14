@@ -22,7 +22,8 @@ public class MiscellaneousClient
     #region Charity
 
     /// <summary>
-    /// Gets active charity campaigns.
+    /// Legacy method for <c>/charity/campaigns</c>, which is absent from the current Allegro REST API specification.
+    /// Use SearchFundraisingCampaignsAsync for campaign searches.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of charity campaigns.</returns>
@@ -51,16 +52,15 @@ public class MiscellaneousClient
         int limit = 20,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(phrase);
+        ArgumentException.ThrowIfNullOrWhiteSpace(phrase);
+        if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
         var queryParams = new Dictionary<string, string>
         {
             ["phrase"] = phrase,
             ["limit"] = limit.ToString()
         };
-        return _httpClient.GetAsync<FundraisingCampaigns>(
-            "/charity/fundraising-campaigns",
-            queryParams,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<FundraisingCampaigns>(
+            HttpMethod.Get, "/charity/fundraising-campaigns", cancellationToken, queryParams);
     }
 
     #endregion
@@ -68,7 +68,7 @@ public class MiscellaneousClient
     #region Bidding
 
     /// <summary>
-    /// Gets bidding offers (auction-style offers).
+    /// Legacy method for <c>/sale/offers/bidding</c>, which is absent from the current Allegro REST API specification.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of bidding offers.</returns>
@@ -86,7 +86,8 @@ public class MiscellaneousClient
     #region Affiliate
 
     /// <summary>
-    /// Gets affiliate program information.
+    /// Legacy method for <c>/affiliate/program</c>, which is absent from the current Allegro REST API specification.
+    /// Use GetCpsConversionsAsync for affiliate conversions.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Affiliate program details.</returns>
@@ -104,7 +105,8 @@ public class MiscellaneousClient
     #region Deposits
 
     /// <summary>
-    /// Gets current deposit information for the seller account.
+    /// Legacy method for <c>/payments/deposit</c>, which is absent from the current Allegro REST API specification.
+    /// Use GetDepositTypesAsync for available deposit types.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Deposit information.</returns>
@@ -122,7 +124,8 @@ public class MiscellaneousClient
     #region Product Compatibility
 
     /// <summary>
-    /// Gets product compatibility information.
+    /// Legacy method for <c>/sale/products/{productId}/compatibility</c>, which is absent from the current Allegro REST API specification.
+    /// Use GetCompatibilityListSuggestionsAsync for compatibility suggestions.
     /// </summary>
     /// <param name="productId">The product identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -133,7 +136,7 @@ public class MiscellaneousClient
     {
         ArgumentNullException.ThrowIfNull(productId);
         return _httpClient.GetAsync<ProductCompatibility>(
-            $"/sale/products/{productId}/compatibility",
+            $"/sale/products/{AllegroHttpClient.PathSegment(productId)}/compatibility",
             null,
             cancellationToken);
     }
@@ -166,9 +169,9 @@ public class MiscellaneousClient
     {
         var queryParams = new Dictionary<string, string>();
         if (!string.IsNullOrEmpty(offerId))
-            queryParams["offerId"] = offerId;
+            queryParams["offer.id"] = offerId;
         if (!string.IsNullOrEmpty(productId))
-            queryParams["productId"] = productId;
+            queryParams["product.id"] = productId;
 
         return _httpClient.GetAsync<CompatibilityList>(
             "/sale/compatibility-list-suggestions",
@@ -176,12 +179,26 @@ public class MiscellaneousClient
             cancellationToken);
     }
 
+    private static Dictionary<string, string> BuildCompatibilityQuery(string? type, int offset, int limit)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(type);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        if (limit is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(limit));
+
+        return new Dictionary<string, string>
+        {
+            ["type"] = type,
+            ["offset"] = offset.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+    }
+
     /// <summary>
     /// Gets list of compatible product groups.
     /// </summary>
-    /// <param name="type">Type of compatible products (optional).</param>
+    /// <param name="type">Required itemsType from a supported category with inputType ID.</param>
     /// <param name="offset">Number of elements to skip (default: 0).</param>
-    /// <param name="limit">Number of elements to return (default: 60, max: 1000).</param>
+    /// <param name="limit">Number of elements to return (default: 60, max: 200).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of compatible product groups.</returns>
     public System.Threading.Tasks.Task<CompatibleProductsGroupsDto> GetCompatibleProductGroupsAsync(
@@ -190,13 +207,7 @@ public class MiscellaneousClient
         int limit = 60,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>
-        {
-            ["offset"] = offset.ToString(),
-            ["limit"] = limit.ToString()
-        };
-        if (!string.IsNullOrEmpty(type))
-            queryParams["type"] = type;
+        var queryParams = BuildCompatibilityQuery(type, offset, limit);
 
         return _httpClient.GetAsync<CompatibleProductsGroupsDto>(
             "/sale/compatible-products/groups",
@@ -207,11 +218,11 @@ public class MiscellaneousClient
     /// <summary>
     /// Gets list of compatible products.
     /// </summary>
-    /// <param name="type">Type of compatible products (optional).</param>
+    /// <param name="type">Required itemsType from a supported category with inputType ID.</param>
     /// <param name="groupId">Group identifier (optional).</param>
     /// <param name="phrase">Search phrase (optional).</param>
     /// <param name="offset">Number of elements to skip (default: 0).</param>
-    /// <param name="limit">Number of elements to return (default: 60, max: 1000).</param>
+    /// <param name="limit">Number of elements to return (default: 60, max: 200).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of compatible products.</returns>
     public System.Threading.Tasks.Task<CompatibleProductsListDto> GetCompatibleProductsAsync(
@@ -222,15 +233,9 @@ public class MiscellaneousClient
         int limit = 60,
         CancellationToken cancellationToken = default)
     {
-        var queryParams = new Dictionary<string, string>
-        {
-            ["offset"] = offset.ToString(),
-            ["limit"] = limit.ToString()
-        };
-        if (!string.IsNullOrEmpty(type))
-            queryParams["type"] = type;
+        var queryParams = BuildCompatibilityQuery(type, offset, limit);
         if (!string.IsNullOrEmpty(groupId))
-            queryParams["groupId"] = groupId;
+            queryParams["group.id"] = groupId;
         if (!string.IsNullOrEmpty(phrase))
             queryParams["phrase"] = phrase;
 
@@ -323,15 +328,27 @@ public class MiscellaneousClient
         if (lastModifiedAtLte.HasValue)
             queryParams["lastModifiedAt.lte"] = lastModifiedAtLte.Value.ToString("o");
 
-        return _httpClient.GetAsync<CpsConversionResponse>(
-            "/affiliate/conversions/cps",
-            queryParams.Count > 0 ? queryParams : null,
-            cancellationToken);
+        return _httpClient.SendBetaAsync<CpsConversionResponse>(
+            HttpMethod.Get, "/affiliate/conversions/cps", cancellationToken, queryParams);
     }
 
     #endregion
 
     #region Bidding
+
+    /// <summary>
+    /// Gets the authenticated user's current bid and the auction price.
+    /// </summary>
+    /// <param name="offerId">Auction offer identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<PlaceBidResponse> GetBidAsync(
+        string offerId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(offerId);
+        return _httpClient.GetAsync<PlaceBidResponse>(
+            $"/bidding/offers/{AllegroHttpClient.PathSegment(offerId)}/bid", null, cancellationToken);
+    }
 
     /// <summary>
     /// Places a bid in an auction.
@@ -347,8 +364,10 @@ public class MiscellaneousClient
     {
         ArgumentNullException.ThrowIfNull(offerId);
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.Amount);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Currency);
         return _httpClient.PutAsync<PlaceBidRequest, PlaceBidResponse>(
-            $"/bidding/offers/{offerId}/bid",
+            $"/bidding/offers/{AllegroHttpClient.PathSegment(offerId)}/bid",
             request,
             null,
             cancellationToken);

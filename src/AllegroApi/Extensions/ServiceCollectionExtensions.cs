@@ -38,7 +38,7 @@ public static class AllegroApiServiceCollectionExtensions
         services.TryAddSingleton<IAllegroTokenProvider>(sp =>
         {
             var options = sp.GetRequiredService<AllegroApiOptions>();
-            if (!string.IsNullOrEmpty(options.AccessToken))
+            if (!string.IsNullOrWhiteSpace(options.AccessToken))
                 return new StaticTokenProvider(options.AccessToken!);
 
             return new ClientCredentialsTokenProvider(
@@ -53,7 +53,9 @@ public static class AllegroApiServiceCollectionExtensions
         });
 
         return services
-            .AddHttpClient<AllegroApiClient>()
+            .AddHttpClient<AllegroApiClient>((sp, client) =>
+                client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<AllegroApiOptions>().TimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(AllegroAuthenticationHandler.CreatePrimaryHandler)
             .AddHttpMessageHandler<AllegroAuthenticationHandler>();
     }
 }

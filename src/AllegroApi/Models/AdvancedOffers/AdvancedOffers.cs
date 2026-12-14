@@ -151,6 +151,10 @@ public record CreateOfferAttachmentRequest
 /// </summary>
 public record SmartOfferConfig
 {
+    public SmartOfferClassification? Classification { get; init; }
+    public bool? ScheduledForReclassification { get; init; }
+    public List<SmartOfferCondition>? Conditions { get; init; }
+
     /// <summary>
     /// Offer identifier.
     /// </summary>
@@ -161,7 +165,12 @@ public record SmartOfferConfig
     /// Indicates if smart features are enabled.
     /// </summary>
     [JsonPropertyName("enabled")]
-    public bool? Enabled { get; init; }
+    public bool? Enabled
+    {
+        get => Classification?.Fulfilled ?? _enabled;
+        init => _enabled = value;
+    }
+    private readonly bool? _enabled;
 
     /// <summary>
     /// Automatic pricing configuration.
@@ -283,6 +292,10 @@ public record AttachmentFile
 /// </summary>
 public record OfferAttachmentResponse
 {
+    /// <summary>One-time Location from the declaration response. Pass this to UploadOfferAttachmentAsync.</summary>
+    [JsonIgnore]
+    public string? UploadUrl { get; init; }
+
     /// <summary>
     /// Gets the attachment ID.
     /// </summary>
@@ -301,3 +314,7 @@ public record OfferAttachmentResponse
     [JsonPropertyName("file")]
     public AttachmentFile? File { get; init; }
 }
+
+public record SmartOfferClassification(bool Fulfilled, DateTimeOffset? LastChanged);
+
+public record SmartOfferCondition(string Code, string Name, string? Description, bool Fulfilled);

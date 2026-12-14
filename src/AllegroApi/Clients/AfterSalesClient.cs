@@ -51,7 +51,7 @@ public class AfterSalesClient
     {
         ArgumentNullException.ThrowIfNull(returnPolicyId);
         return _httpClient.GetAsync<ReturnPolicyResponse>(
-            $"/after-sales-service-conditions/return-policies/{returnPolicyId}",
+            $"/after-sales-service-conditions/return-policies/{AllegroHttpClient.PathSegment(returnPolicyId)}",
             null,
             cancellationToken);
     }
@@ -69,7 +69,7 @@ public class AfterSalesClient
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PostAsync<ReturnPolicyRequest, ReturnPolicyResponse>(
             "/after-sales-service-conditions/return-policies",
-            request,
+            request with { IsFulfillment = request.IsFulfillment ?? false },
             null,
             cancellationToken);
     }
@@ -89,10 +89,17 @@ public class AfterSalesClient
         ArgumentNullException.ThrowIfNull(returnPolicyId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<ReturnPolicyRequest, ReturnPolicyResponse>(
-            $"/after-sales-service-conditions/return-policies/{returnPolicyId}",
+            $"/after-sales-service-conditions/return-policies/{AllegroHttpClient.PathSegment(returnPolicyId)}",
             request with { IsFulfillment = null },
             null,
             cancellationToken);
+    }
+
+    /// <summary>Deletes a return policy. The operation may return 200 or 204.</summary>
+    public Task DeleteReturnPolicyAsync(string returnPolicyId, CancellationToken cancellationToken = default)
+    {
+        return _httpClient.DeleteAsync(
+            $"/after-sales-service-conditions/return-policies/{AllegroHttpClient.PathSegment(returnPolicyId)}", null, cancellationToken);
     }
 
     #endregion
@@ -129,7 +136,7 @@ public class AfterSalesClient
     {
         ArgumentNullException.ThrowIfNull(warrantyId);
         return _httpClient.GetAsync<WarrantyResponse>(
-            $"/after-sales-service-conditions/warranties/{warrantyId}",
+            $"/after-sales-service-conditions/warranties/{AllegroHttpClient.PathSegment(warrantyId)}",
             null,
             cancellationToken);
     }
@@ -147,7 +154,7 @@ public class AfterSalesClient
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PostAsync<WarrantyRequest, WarrantyResponse>(
             "/after-sales-service-conditions/warranties",
-            request,
+            PrepareWarranty(request),
             null,
             cancellationToken);
     }
@@ -167,11 +174,15 @@ public class AfterSalesClient
         ArgumentNullException.ThrowIfNull(warrantyId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<WarrantyRequest, WarrantyResponse>(
-            $"/after-sales-service-conditions/warranties/{warrantyId}",
-            request,
+            $"/after-sales-service-conditions/warranties/{AllegroHttpClient.PathSegment(warrantyId)}",
+            PrepareWarranty(request),
             null,
             cancellationToken);
     }
+
+    // A response includes a download URL. Requests only accept attachment ID and name.
+    private static WarrantyRequest PrepareWarranty(WarrantyRequest request) =>
+        request.Attachment?.Url == null ? request : request with { Attachment = request.Attachment with { Url = null } };
 
     #endregion
 
@@ -207,7 +218,7 @@ public class AfterSalesClient
     {
         ArgumentNullException.ThrowIfNull(impliedWarrantyId);
         return _httpClient.GetAsync<ImpliedWarrantyResponse>(
-            $"/after-sales-service-conditions/implied-warranties/{impliedWarrantyId}",
+            $"/after-sales-service-conditions/implied-warranties/{AllegroHttpClient.PathSegment(impliedWarrantyId)}",
             null,
             cancellationToken);
     }
@@ -245,7 +256,7 @@ public class AfterSalesClient
         ArgumentNullException.ThrowIfNull(impliedWarrantyId);
         ArgumentNullException.ThrowIfNull(request);
         return _httpClient.PutAsync<ImpliedWarrantyRequest, ImpliedWarrantyResponse>(
-            $"/after-sales-service-conditions/implied-warranties/{impliedWarrantyId}",
+            $"/after-sales-service-conditions/implied-warranties/{AllegroHttpClient.PathSegment(impliedWarrantyId)}",
             request,
             null,
             cancellationToken);
@@ -264,17 +275,26 @@ public class AfterSalesClient
     public System.Threading.Tasks.Task<AfterSalesAttachmentResponse> CreateAttachmentAsync(
         CancellationToken cancellationToken = default)
     {
-        return _httpClient.PostAsync<object, AfterSalesAttachmentResponse>(
-            "/after-sales-service-conditions/attachments",
-            new { },
-            null,
-            cancellationToken);
+        return CreateAttachmentAsync("warranty.pdf", cancellationToken);
+    }
+
+    /// <summary>Declares a named warranty PDF and returns its one-time upload URL.</summary>
+    public async Task<AfterSalesAttachmentResponse> CreateAttachmentAsync(
+        string fileName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        string? uploadUrl = null;
+        var attachment = await _httpClient.SendJsonAsync<AfterSalesAttachmentResponse>(
+            HttpMethod.Post, "/after-sales-service-conditions/attachments", cancellationToken,
+            body: new { name = fileName }, onSuccess: response => uploadUrl = response.Headers.Location?.OriginalString)
+            .ConfigureAwait(false);
+        return attachment with { UploadUrl = uploadUrl ?? attachment.UploadUrl };
     }
 
     /// <summary>
     /// Uploads the binary (PDF) content of a previously declared warranty attachment.
     /// </summary>
-    /// <param name="attachmentId">The declared attachment identifier.</param>
+    /// <param name="attachmentId">The one-time UploadUrl returned by the declaration or a legacy attachment ID.</param>
     /// <param name="fileBytes">PDF file content as a byte array.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The uploaded attachment details.</returns>
@@ -283,13 +303,13 @@ public class AfterSalesClient
         byte[] fileBytes,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(attachmentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
         ArgumentNullException.ThrowIfNull(fileBytes);
-        var response = await _httpClient.PutRawAsync(
-            $"/after-sales-service-conditions/attachments/{attachmentId}",
-            fileBytes,
-            "application/pdf",
-            cancellationToken);
+        var endpoint = Uri.TryCreate(attachmentId, UriKind.Absolute, out _) || attachmentId.StartsWith('/')
+            ? attachmentId
+            : $"{_httpClient.UploadBaseUrl}/after-sales-service-conditions/attachments/{AllegroHttpClient.PathSegment(attachmentId)}";
+        using var response = await _httpClient.PutRawAsync(endpoint, fileBytes, "application/pdf", cancellationToken)
+            .ConfigureAwait(false);
         return await _httpClient.ReadJsonAsync<AfterSalesServicesAttachment>(response).ConfigureAwait(false);
     }
 

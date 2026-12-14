@@ -7,6 +7,9 @@ namespace AllegroApi.Models.SaleExtensions;
 /// </summary>
 public record BundlesList
 {
+    [JsonPropertyName("nextPage")]
+    public FlexibleBundleNextPage? NextPage { get; init; }
+
     /// <summary>
     /// Collection of bundles.
     /// </summary>
@@ -19,6 +22,15 @@ public record BundlesList
 /// </summary>
 public record Bundle
 {
+    [JsonPropertyName("publication")]
+    public List<BundlePublicationDTO>? Publications { get; init; }
+
+    [JsonPropertyName("discounts")]
+    public List<BundleDiscountDTO>? Discounts { get; init; }
+
+    public DateTime? CreatedAt { get; init; }
+    public string? CreatedBy { get; init; }
+
     /// <summary>
     /// Bundle identifier.
     /// </summary>
@@ -49,6 +61,8 @@ public record Bundle
 /// </summary>
 public record BundleOffer
 {
+    public bool? EntryPoint { get; init; }
+
     /// <summary>
     /// Offer identifier.
     /// </summary>
@@ -58,7 +72,7 @@ public record BundleOffer
     /// <summary>
     /// Quantity of this offer in the bundle.
     /// </summary>
-    [JsonPropertyName("quantity")]
+    [JsonPropertyName("requiredQuantity")]
     public int? Quantity { get; init; }
 }
 
@@ -85,6 +99,8 @@ public record BundleDiscount
 /// </summary>
 public record LoyaltyPromotionsList
 {
+    public long TotalCount { get; init; }
+
     /// <summary>
     /// Collection of loyalty promotions.
     /// </summary>
@@ -97,6 +113,11 @@ public record LoyaltyPromotionsList
 /// </summary>
 public record LoyaltyPromotion
 {
+    public List<SellerRebateBenefit>? Benefits { get; init; }
+    public List<SellerRebateOfferCriterion>? OfferCriteria { get; init; }
+    public string? Status { get; init; }
+    public DateTime? CreatedAt { get; init; }
+
     /// <summary>
     /// Promotion identifier.
     /// </summary>
@@ -151,6 +172,9 @@ public record OfferTagsList
 /// </summary>
 public record OfferTag
 {
+    [JsonPropertyName("hidden")]
+    public bool? Hidden { get; init; }
+
     /// <summary>
     /// Tag identifier.
     /// </summary>
@@ -175,6 +199,9 @@ public record OfferTag
 /// </summary>
 public record CreateOfferTagRequest
 {
+    [JsonPropertyName("hidden")]
+    public bool? Hidden { get; init; }
+
     /// <summary>
     /// Tag name.
     /// </summary>
@@ -187,11 +214,18 @@ public record CreateOfferTagRequest
 /// </summary>
 public record AssignTagRequest
 {
+    [JsonPropertyName("tags")]
+    public List<OfferTagReference>? Tags { get; init; }
+
     /// <summary>
     /// Tag identifier.
     /// </summary>
-    [JsonPropertyName("tagId")]
-    public string? TagId { get; init; }
+    [JsonIgnore]
+    public string? TagId
+    {
+        get => Tags?.FirstOrDefault()?.Id;
+        init => Tags = value is null ? null : [new OfferTagReference(value)];
+    }
 }
 
 /// <summary>
@@ -751,3 +785,5 @@ public record TaskCountDto
     [JsonPropertyName("failed")]
     public int? Failed { get; init; }
 }
+
+public record OfferTagReference([property: JsonPropertyName("id")] string Id);
