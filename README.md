@@ -73,7 +73,7 @@ dotnet add package AllegroApi
 
 ### Package Reference
 ```xml
-<PackageReference Include="AllegroApi" Version="2.3.0" />
+<PackageReference Include="AllegroApi" Version="2.4.0" />
 ```
 
 **Requirements:** .NET 8.0 or higher
@@ -1117,7 +1117,7 @@ Contributions are welcome. Please follow these guidelines:
 
 ## Release Notes
 
-### Unreleased
+### Version 2.4.0 (December 14, 2026)
 
 See [Allegro API news](#allegro-api-news) for the December update and [release notes](RELEASE_NOTES.md) for compatibility guidance.
 

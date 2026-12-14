@@ -2,7 +2,7 @@
 
 > **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
 
-## Unreleased — Allegro API news through December 14, 2026
+## Version 2.4.0 (December 14, 2026) — Allegro API news
 
 Compared with the June snapshot, the [Allegro OpenAPI specification](https://developer.allegro.pl/swagger.yaml) adds seven operations and removes three. The new snapshot contains 271 operations.
 
