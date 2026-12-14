@@ -1,50 +1,44 @@
-# Unofficial Allegro .NET SDK
+# AllegroApi 2.4.1 for .NET 8
 
-[![NuGet](https://img.shields.io/nuget/v/AllegroApi.svg)](https://www.nuget.org/packages/AllegroApi/)
-[![Downloads](https://img.shields.io/nuget/dt/AllegroApi.svg)](https://www.nuget.org/packages/AllegroApi/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![CI](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/ci.yml/badge.svg)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/ci.yml)
-[![Build and Test (Multi-OS)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/build-test.yml/badge.svg)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/build-test.yml)
+Use the Allegro REST API from C# to search products, manage offers, process orders, ship parcels, issue refunds and handle buyer messages. The SDK provides 36 specialized clients, typed models, cancellation tokens, OAuth client credentials and support for seller access tokens.
 
-A modern .NET client library for the [Allegro REST API](https://developer.allegro.pl/). This SDK provides strongly-typed access to 240+ API endpoints across 36 specialized clients.
-
-> **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
-
-## Key Features
-
-**Comprehensive Coverage** - Access to 240+ API endpoints organized into 36 specialized clients covering offers, orders, fulfillment, shipping, payments, and more.
-
-**Developer Experience** - Strongly typed requests and responses with full IntelliSense support, making integration straightforward and reducing errors.
-
-**Modern Async** - All API calls use async/await patterns with cancellation token support for efficient resource usage.
-
-**Reliability** - Cancellation, typed exceptions, automatic token refresh, rate limit handling and exponential backoff.
-
-**Multi-Environment** - Switch between production and sandbox environments without code changes.
+This is an unofficial, community-maintained SDK. Allegro does not endorse or support it.
 
 ## Installation
 
 ```bash
-dotnet add package AllegroApi
+dotnet add package AllegroApi --version 2.4.1
 ```
 
-Or via Package Manager:
+For the Visual Studio Package Manager Console, run `Install-Package AllegroApi -Version 2.4.1`.
 
-```powershell
-Install-Package AllegroApi
-```
+## Upgrading from 2.4.0
+
+- **Write retries** are disabled by default after a timeout, network failure or transient server error on POST and PATCH. Check the operation status before resubmitting. A 429 rejection remains retryable.
+- **Authentication** now shares token refresh across concurrent requests. Caller-owned HTTP clients retain their original settings and lifetime.
+- **Product search** uses `NextPage.Id` as `PageId`.
+- **Refunds** require the order, payment, reason and individual items or charges.
+- **Warehouse updates** to submitted notices require the latest `ETag` as `IfMatch`.
+- **New methods** list refunds, retrieve bids, read assigned badges and tags, and create loyalty promotions.
+
+Read the [2.4.1 migration table](https://github.com/jomardyan/Allegro.NET.SDK/blob/v2.4.1/RELEASE_NOTES.md#integration-changes-since-240) for the full list of changes. The [quality report](https://github.com/jomardyan/Allegro.NET.SDK/blob/v2.4.1/docs/sdk-quality.md) describes the 397 offline tests and sandbox verification limits.
 
 ## Quick Start
+
+Use a sandbox seller token with permission to read orders. Set `ALLEGRO_SANDBOX_TOKEN` in your environment. The [sandbox guide](https://github.com/jomardyan/Allegro.NET.SDK/blob/v2.4.1/README.md#sandbox-testing) covers authorization.
 
 ```csharp
 using AllegroApi;
 using AllegroApi.Models.Orders;
 using AllegroApi.Models.Products;
 
-// Use a seller access token with permission to read orders.
-using var client = AllegroApiClient.CreateSandbox("your-sandbox-access-token");
-var categories = await client.Categories.GetCategoriesAsync();
+var token = Environment.GetEnvironmentVariable("ALLEGRO_SANDBOX_TOKEN")
+    ?? throw new InvalidOperationException("Set ALLEGRO_SANDBOX_TOKEN first.");
+using var client = AllegroApiClient.CreateSandbox(token);
+
 var products = await client.Products.SearchProductsAsync(new ProductSearchParams { Phrase = "laptop" });
+Console.WriteLine($"Products on this page: {products.Products.Count}");
+
 var orders = await client.Orders.GetOrdersAsync(new OrderSearchParams
 {
     Status = ["READY_FOR_PROCESSING"]
@@ -56,11 +50,19 @@ Console.WriteLine($"Ready orders: {orders.TotalCount}");
 
 The December 2026 update adds campaign eligibility checks, PDF return forms, one-step invoice uploads, warehouse lookup and ingredient parsing. Use `client.Messaging.Beta` for purchase issues. Standard messaging keeps public.v1 pagination.
 
-See [examples and migration notes](https://github.com/jomardyan/Allegro.NET.SDK#allegro-api-news) and the bundled RELEASE_NOTES.md.
+See the [API examples](https://github.com/jomardyan/Allegro.NET.SDK/blob/v2.4.1/README.md#allegro-api-news) and the bundled `RELEASE_NOTES.md`.
 
 ## Core Capabilities
 
-Each example uses the sandbox `client` from Quick Start. Supply IDs from your sandbox account.
+Each example uses the sandbox `client` from Quick Start. Substitute IDs from your sandbox account. The offer, order and fulfillment examples make changes.
+
+### Read assigned badges
+
+```csharp
+var page = await client.Badges.GetBadgesAsync("allegro-pl", limit: 20);
+foreach (var badge in page.Badges)
+    Console.WriteLine($"{badge.Offer.Id}  {badge.Campaign.Name}");
+```
 
 ### Offer Management
 ```csharp
@@ -156,13 +158,15 @@ catch (AllegroAuthenticationException)
 
 ## Configuration
 
+For app-only access, configure `ClientId` and `ClientSecret` instead of `AccessToken`. The built-in OAuth handler obtains and refreshes an application token. Seller operations require a user-authorized token. This example uses a production seller token.
+
 ```csharp
 using AllegroApi;
 using AllegroApi.Configuration;
 
 var options = new AllegroApiOptions
 {
-    AccessToken = "your-token",
+    AccessToken = Environment.GetEnvironmentVariable("ALLEGRO_ACCESS_TOKEN"),
     BaseUrl = "https://api.allegro.pl",
     TimeoutSeconds = 100,
     MaxRetryAttempts = 3,
@@ -181,14 +185,14 @@ By default only GET, PUT and DELETE retry timeouts, network errors and transient
 
 ## Links
 
-- **NuGet Package:** https://www.nuget.org/packages/AllegroApi/
-- **GitHub Repository:** https://github.com/jomardyan/Allegro.NET.SDK
-- **Allegro Developer Portal:** https://developer.allegro.pl/
-- **Report Issues:** https://github.com/jomardyan/Allegro.NET.SDK/issues
+- [NuGet package](https://www.nuget.org/packages/AllegroApi/2.4.1)
+- [GitHub source](https://github.com/jomardyan/Allegro.NET.SDK/tree/v2.4.1)
+- [Allegro developer portal](https://developer.allegro.pl/)
+- [Report an issue](https://github.com/jomardyan/Allegro.NET.SDK/issues)
 
 ## License
 
-GPL-3.0-or-later — see [LICENSE](https://github.com/jomardyan/Allegro.NET.SDK/blob/main/LICENSE) for details.
+GPL-3.0-or-later — see [LICENSE](https://github.com/jomardyan/Allegro.NET.SDK/blob/v2.4.1/LICENSE) for details.
 
 ## Contributing
 

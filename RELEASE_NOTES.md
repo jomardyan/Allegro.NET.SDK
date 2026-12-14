@@ -2,7 +2,9 @@
 
 > **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
 
-## Unreleased
+## Version 2.4.1
+
+Released December 14, 2026 for .NET 8. This update fixes duplicate write retries, token refresh races and mismatches with Allegro's request and response formats. Check the [migration table](#integration-changes-since-240) before upgrading seller workflows.
 
 ### Reliability
 

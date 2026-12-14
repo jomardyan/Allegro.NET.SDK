@@ -7,7 +7,9 @@
 [![Build and Test (Multi-OS)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/build-test.yml/badge.svg)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/build-test.yml)
 [![Publish to NuGet](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/publish-nuget.yml/badge.svg)](https://github.com/jomardyan/Allegro.NET.SDK/actions/workflows/publish-nuget.yml)
 
-A modern .NET client library for integrating with the Allegro marketplace API. This SDK provides strongly-typed access to over 260 API endpoints, covering everything from listing management to order fulfillment.
+**[AllegroApi 2.4.1](https://www.nuget.org/packages/AllegroApi/2.4.1)** provides async .NET 8 clients for the Allegro REST API. Search products, publish offers, process orders, manage shipments and handle refunds through a single `AllegroApiClient`.
+
+Upgrading from 2.4.0? [Review the integration changes](RELEASE_NOTES.md#version-241) for write retries, product pagination, refund requests and warehouse updates. The [quality report](docs/sdk-quality.md) lists the checks and remaining sandbox work.
 
 > **Note:** This is an unofficial, community-maintained SDK. It is not officially endorsed or supported by Allegro.
 
@@ -39,7 +41,7 @@ The SDK groups Allegro operations into 36 specialized clients.
 
 - **Listing Management** - Create, update, and manage product offers with translations and attachments
 - **Order Processing** - Handle orders from receipt through fulfillment, including invoicing and returns
-- **Fulfillment Integration** - Complete support for Allegro Fulfillment with ASN management and inventory tracking
+- **Fulfillment Integration** - Manage advance ship notices and track warehouse inventory
 - **Category System** - Navigate the category tree and manage product parameters
 - **Pricing & Promotions** - Calculate fees, manage Allegro Prices, and run discount campaigns
 - **Shipping** - Configure shipping rates and delivery methods
@@ -52,7 +54,7 @@ The SDK groups Allegro operations into 36 specialized clients.
 
 - **Strongly Typed** - Typed models and XML documentation for client methods
 - **Modern Async** - All API calls use async/await patterns with cancellation token support
-- **Resilient** - Automatic retries with exponential backoff and intelligent rate limit handling
+- **Resilient** - Retries with exponential backoff and support for the server’s `Retry-After` header
 - **Well Tested** - Tests exercise the checked-in OpenAPI routes, authentication, retries and data contracts
 - **Multiple Environments** - Seamless switching between production and sandbox
 - **Error Handling** - Detailed exception types make debugging straightforward
@@ -61,22 +63,22 @@ The SDK groups Allegro operations into 36 specialized clients.
 
 ## Installation
 
-### NuGet Package Manager
-```bash
-Install-Package AllegroApi
+### NuGet Package Manager Console
+```powershell
+Install-Package AllegroApi -Version 2.4.1
 ```
 
 ### .NET CLI
 ```bash
-dotnet add package AllegroApi
+dotnet add package AllegroApi --version 2.4.1
 ```
 
 ### Package Reference
 ```xml
-<PackageReference Include="AllegroApi" Version="2.4.0" />
+<PackageReference Include="AllegroApi" Version="2.4.1" />
 ```
 
-**Requirements:** .NET 8.0 or higher
+Requires .NET 8 or later. To try the SDK with a test seller, follow the [console demo setup](examples/DemoApp/README.md). Set `USE_SANDBOX=true` before starting the demo.
 
 ---
 
@@ -593,9 +595,9 @@ Use `threads.NextPage?.Id` as `pageId` for the next page, stopping when the curs
 
 ## API Coverage
 
-The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operations. The [contract tests](tests/AllegroApi.Tests/Clients/OpenApiContractTests.cs) exercise every non-deprecated operation through the public clients. They compare HTTP methods, paths, query names, required headers and media types, and replay generated JSON responses. Check your application permissions and business rules in the sandbox before rollout.
+The [checked-in OpenAPI snapshot](API%20DOC/swagger.yaml) describes 271 operations. The [contract tests](tests/AllegroApi.Tests/Clients/OpenApiContractTests.cs) exercise all 263 non-deprecated operations and six deprecated operations through the public clients. They compare HTTP methods, paths, query names, required headers and media types, and replay generated JSON responses. Check your application permissions and business rules in the sandbox before rollout.
 
-See the [upgrade notes](RELEASE_NOTES.md#unreleased) for changes to retries, refunds, pagination, attachments and conditional updates.
+See the [upgrade notes](RELEASE_NOTES.md#version-241) for changes to retries, refunds, pagination, attachments and conditional updates.
 
 ### Client Organization
 
@@ -618,9 +620,9 @@ See the [upgrade notes](RELEASE_NOTES.md#unreleased) for changes to retries, ref
 <summary><b>Pricing & Campaigns</b></summary>
 
 - **PricingClient** - Fee calculations
-- **AllegroPricesClient** - Allegro Prices consent, account participation, Alle Discount campaigns, offer subsidy commands
+- **AllegroPricesClient** - Account participation, Alle Discount campaigns and offer subsidy commands
 - **PriceAutomationClient** - Automatic pricing rules (create, read, update, delete, per-offer rules)
-- **BatchOperationsClient** - Price automation commands
+- **BatchOperationsClient** - Shared and per-offer changes, price automation and command reports
 </details>
 
 <details>
@@ -636,7 +638,7 @@ See the [upgrade notes](RELEASE_NOTES.md#unreleased) for changes to retries, ref
 
 - **AfterSalesClient** - Return policies, warranties, implied warranties
 - **CustomerReturnsClient** - Returns management
-- **RefundClaimsClient** - Refund claims CRUD
+- **RefundClaimsClient** - Create, list, inspect and cancel commission claims
 - **PostPurchaseIssuesClient** - Issue management
 - **ResponsiblePersonsClient** - EU GPSR compliance
 - **ResponsibleProducersClient** - Producer compliance
@@ -653,18 +655,18 @@ See the [upgrade notes](RELEASE_NOTES.md#unreleased) for changes to retries, ref
 <details>
 <summary><b>Marketplace Features</b></summary>
 
-- **BadgesClient** - Badge campaigns, selected offers and applications
+- **BadgesClient** - Campaigns, eligibility, applications and badges assigned to offers
 - **ClassifiedsClient** - Classifieds packages
-- **ListingClient** - Public offer search
-- **SaleExtensionsClient** - Bundles, loyalty, additional services
-- **AdvancedOffersClient** - Smart offers, variants, attachments
+- **ListingClient** - Legacy public offer search for verified applications
+- **SaleExtensionsClient** - Bundles, loyalty promotions, offer tags and additional services
+- **AdvancedOffersClient** - Smart! classification and offer attachments
 </details>
 
 <details>
 <summary><b>Account & Quality</b></summary>
 
 - **AccountClient** - Profile, sales quality, Smart! classification
-- **UsersClient** - User ratings CRUD
+- **UsersClient** - Seller ratings, replies and removal requests
 - **MarketplacesClient** - Marketplace information
 </details>
 
@@ -672,17 +674,17 @@ See the [upgrade notes](RELEASE_NOTES.md#unreleased) for changes to retries, ref
 <summary><b>Additional Services</b></summary>
 
 - **ImageClient** - Image uploads
-- **SizeTablesClient** - Size tables CRUD
-- **ContactsClient** - Seller contacts CRUD
-- **AdditionalEmailsClient** - Additional emails CRUD
-- **MiscellaneousClient** - Charity, bidding, affiliate, compatibility lists, offer events
+- **SizeTablesClient** - Read templates, create and update size tables
+- **ContactsClient** - Read, create and update seller contacts
+- **AdditionalEmailsClient** - List, add and delete account email addresses
+- **MiscellaneousClient** - Bids, compatibility lists, offer events and conversion reports
 </details>
 
 <details>
 <summary><b>Financial Operations</b></summary>
 
-- **PaymentsClient** - Payment operations
-- **BillingClient** - Billing entries, invoices
+- **PaymentsClient** - Payment history, itemized refunds and refund status
+- **BillingClient** - Billing entries and operation types
 </details>
 
 ---
@@ -954,7 +956,7 @@ SDK-created clients disable automatic redirects. For a caller-owned `HttpClient`
 
 ## Testing
 
-The [test guide](tests/AllegroApi.Tests/README.md) explains the offline checks, limitations and sandbox verification steps.
+The 2.4.1 suite includes 397 tests. The [test guide](tests/AllegroApi.Tests/README.md) explains the offline checks, limitations and sandbox verification steps.
 
 ### Running Tests
 
@@ -998,6 +1000,14 @@ Contributions are welcome. Please follow these guidelines:
 ---
 
 ## Release Notes
+
+### Version 2.4.1 (December 14, 2026)
+
+- POST and PATCH no longer retry ambiguous failures by default. [Review the retry rules](#retries-and-client-ownership) before enabling write retries.
+- Concurrent OAuth requests share a token refresh. A caller-owned `HttpClient` retains its existing settings and lifetime.
+- Get payment refunds, current bids, assigned badges and offer tags, or create a loyalty promotion. Product search uses cursor pagination. Translation responses retain their structured content.
+
+See the [2.4.1 upgrade notes](RELEASE_NOTES.md#version-241) for request changes and the [verification report](docs/sdk-quality.md) for test results.
 
 ### Version 2.4.0 (December 14, 2026)
 

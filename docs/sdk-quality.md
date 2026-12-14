@@ -2,7 +2,7 @@
 
 **December 14, 2026** · .NET SDK 8.0.428 on Linux · Compared with [AllegroApi 2.4.0](https://github.com/jomardyan/Allegro.NET.SDK/commit/edd5bd0cc4f43ba2c9a97f34510089aeb265e6c4)
 
-The offline checks passed. The main release risk is integration behavior that depends on seller permissions, account state or Allegro's live validation. No live or sandbox account was used. Review the [migration notes](../RELEASE_NOTES.md#unreleased) and test the affected workflows with a sandbox seller before rollout.
+The offline checks passed. The main release risk is integration behavior that depends on seller permissions, account state or Allegro's live validation. No live or sandbox account was used. Review the [migration notes](../RELEASE_NOTES.md#version-241) and test the affected workflows with a sandbox seller before rollout.
 
 ## Results
 
@@ -36,7 +36,7 @@ The audit also replayed 255 generated JSON samples through client methods. Typed
 
 ## Build and package checks
 
-- The solution and demo application built in Release with warnings treated as errors. All 37 fenced C# examples in the project and NuGet READMEs compiled in a local harness with shared variables and imports.
+- The solution and demo application built in Release with warnings treated as errors. All 38 fenced C# examples in the 2.4.1 project and NuGet READMEs compiled in a local harness with shared variables and imports.
 - .NET package validation succeeded against the published 2.4.0 baseline. The test package was installed from a local feed in a separate .NET 8 app. Over a loopback Kestrel server it completed 100 concurrent reads, a forced token refresh and one binary image upload. Nothing was published by this test.
 - NuGet reported no known vulnerabilities in the solution or demo, including transitive dependencies. Six repository tooling tests passed.
 

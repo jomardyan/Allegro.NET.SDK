@@ -5,25 +5,25 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>12.0</LangVersion>
-    
+
     <!-- NuGet Package Information -->
     <PackageId>AllegroApi</PackageId>
-  <Version>2.4.0</Version>
+    <Version>2.4.1</Version>
     <Authors>jomardyan</Authors>
     <Company>Allegro .NET SDK</Company>
     <Product>Unofficial Allegro .NET SDK</Product>
-    <Title>Unofficial Allegro .NET SDK - Complete Client for Allegro REST API</Title>
-    <Description>An unofficial, community-maintained .NET client library for Allegro REST API. Provides 240+ methods across 36 specialized clients, including campaign eligibility, PDF returns, invoice uploads, purchase issues, warehouse lookup and ingredient parsing. Features: strongly-typed requests/responses, async/await throughout, 11 specialized exception types, built-in retry logic with exponential backoff, rate limit handling, complete XML documentation, 200+ unit tests. Supports: offers, products, orders, order events &amp; parcel tracking, fulfillment, categories, images, shipping, payments, billing, messaging &amp; attachments, disputes, returns, badges, classifieds, price automation, Allegro Prices, EU compliance (GPSR), and more. Production-ready for .NET 8.0+. Note: This SDK is not officially endorsed or supported by Allegro.</Description>
+    <Title>Unofficial Allegro .NET SDK - Client for the Allegro REST API</Title>
+    <Description>Unofficial .NET 8 SDK for the Allegro REST API. Manage offers, orders, shipping, fulfillment, payments, refunds, buyer messages and returns with 36 typed clients. Includes OAuth token refresh, cancellation, rate limit handling, configurable retries and sandbox support.</Description>
     <PackageTags>allegro;allegro-api;rest-api;ecommerce;marketplace;poland;polish;client;sdk;dotnet;csharp;async;typed;auction;shopping;retail;api-client;http-client;fulfillment;warehouse;logistics;gpsr;compliance;unofficial</PackageTags>
     <RepositoryUrl>https://github.com/jomardyan/Allegro.NET.SDK</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/jomardyan/Allegro.NET.SDK</PackageProjectUrl>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
-    <PackageReleaseNotes>$([System.IO.File]::ReadAllText("$(MSBuildProjectDirectory)/../../RELEASE_NOTES.md"))</PackageReleaseNotes>
-    <Copyright>Copyright © 2025 Allegro .NET SDK Contributors</Copyright>
-  <!-- Generate package as part of a Release build to simplify producing CI artifacts. -->
-  <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>AllegroApi $(Version) fixes duplicate write retries, concurrent OAuth refresh and API request and response formats. Adds refund, bid, badge, tag and loyalty operations. Check migration guidance before updating seller workflows. https://github.com/jomardyan/Allegro.NET.SDK/blob/v$(Version)/RELEASE_NOTES.md</PackageReleaseNotes>
+    <Copyright>Copyright © 2025–2026 Allegro .NET SDK Contributors</Copyright>
+    <!-- Build the NuGet package alongside the assembly. -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
@@ -31,11 +31,11 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
     <Deterministic>true</Deterministic>
-    
+
     <!-- Documentation -->
     <DocumentationFile>bin\$(Configuration)\$(TargetFramework)\$(AssemblyName).xml</DocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
-    
+
     <!-- Package Metadata -->
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <DevelopmentDependency>false</DevelopmentDependency>
